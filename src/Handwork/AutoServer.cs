@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using Handwork.Solver;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
@@ -128,7 +128,7 @@ public partial class HandworkModSystem
             AutoKind.Knapping => ServerConfig.Knapping.IntervalSeconds,
             AutoKind.ClayForming => ServerConfig.ClayForming.IntervalSeconds,
             AutoKind.Smithing => ServerConfig.Smithing.IntervalSeconds,
-            _ => 0.25f
+            _ => 0.125f
         };
         long intervalMs = (long)Math.Max(50, Math.Round(interval * 1000.0));
         s.NextStepMs = now + intervalMs;
@@ -677,3 +677,4 @@ public partial class HandworkModSystem
         catch (Exception e) { Api?.Logger.Warning("[Handwork] Could not send message: {0}", e.Message); }
     }
 }
+

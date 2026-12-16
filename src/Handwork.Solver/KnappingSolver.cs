@@ -35,46 +35,54 @@ public static class KnappingSolver
         return new KnappingPlanInfo { RemainingExcess = excess, RemainingMissing = missing };
     }
 
+    /// <summary>
+    /// Minimum-click plan. An excess voxel orthogonally adjacent to a required recipe voxel can
+    /// never be flood-removed (the BFS always sees the required neighbor and aborts), so every
+    /// such voxel must be clicked. Clicking all of them also cuts the remaining excess loose;
+    /// those components are then auto-removed by vanilla BFS on the final boundary clicks.
+    /// </summary>
     public static List<KnappingStep> Solve(bool[,] current, bool[,] recipe, int maxSteps = 512)
     {
         var state = (bool[,])current.Clone();
         var plan = new List<KnappingStep>();
-        int removedTotal = 0;
-        int steps = 0;
 
-        while (steps < maxSteps)
+        // Phase 1: every excess voxel that touches the recipe must be clicked individually.
+        for (int x = 0; x < 16 && plan.Count < maxSteps; x++)
+        for (int z = 0; z < 16 && plan.Count < maxSteps; z++)
         {
-            bool anyExcess = false;
-            for (int x = 0; x < 16 && !anyExcess; x++)
+            if (recipe[x, z] || !state[x, z]) continue;
+            if (!TouchesRecipe(recipe, x, z)) continue;
+
+            if (ApplyClickSim(state, recipe, x, z) <= 0) continue;
+            plan.Add(new KnappingStep(new Cell2(x, z)));
+        }
+
+        // Phase 2: any leftover excess component (not touching the recipe) is cleared with a
+        // single click, because its BFS flood fill no longer aborts against a required voxel.
+        while (plan.Count < maxSteps)
+        {
+            (int x, int z)? pick = null;
+            for (int x = 0; x < 16 && pick == null; x++)
             for (int z = 0; z < 16; z++)
-                if (state[x, z] && !recipe[x, z]) { anyExcess = true; break; }
-            if (!anyExcess) break;
+                if (state[x, z] && !recipe[x, z]) { pick = (x, z); break; }
+            if (pick == null) break;
 
-            (int x, int z)? bestVoxel = null;
-            int bestRemoved = 0;
-
-            for (int x = 0; x < 16; x++)
-            for (int z = 0; z < 16; z++)
-            {
-                if (!state[x, z] || recipe[x, z]) continue;
-                var sim = (bool[,])state.Clone();
-                int removed = ApplyClickSim(sim, recipe, x, z);
-                if (removed > bestRemoved)
-                {
-                    bestRemoved = removed;
-                    bestVoxel = (x, z);
-                }
-            }
-
-            if (bestVoxel == null || bestRemoved <= 0) break;
-
-            ApplyClick(state, recipe, bestVoxel.Value.x, bestVoxel.Value.z);
-            plan.Add(new KnappingStep(new Cell2(bestVoxel.Value.x, bestVoxel.Value.z)));
-            removedTotal += bestRemoved;
-            steps++;
+            if (ApplyClickSim(state, recipe, pick.Value.x, pick.Value.z) <= 0) break;
+            plan.Add(new KnappingStep(new Cell2(pick.Value.x, pick.Value.z)));
         }
 
         return plan;
+    }
+
+    private static bool TouchesRecipe(bool[,] recipe, int x, int z)
+    {
+        foreach (var (dx, dz) in Neighbors)
+        {
+            int nx = x + dx, nz = z + dz;
+            if (nx < 0 || nx >= 16 || nz < 0 || nz >= 16) continue;
+            if (recipe[nx, nz]) return true;
+        }
+        return false;
     }
 
     public static bool ApplyClick(bool[,] state, bool[,] recipe, int x, int z)
