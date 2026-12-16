@@ -699,7 +699,7 @@ public static class AnvilSolver
                         var route = RouteVoxel(state, source, holeSet, Math.Min(opt.MaxTransferBfsNodes, 900), ct);
                         if (route == null || route.Count == 0) continue;
                         triedRoutes++;
-                        AddMacroCandidate(nextDict, node, state, route, target, targetCount, out var goal);
+                        AddMacroCandidate(nextDict, node, state, route, target, targetCount, visited, out var goal);
                         if (goal != null) return goal;
                     }
 
@@ -712,8 +712,63 @@ public static class AnvilSolver
                             var route = RouteVoxel(state, source, holeSet, Math.Min(opt.MaxTransferBfsNodes, 900), ct);
                             if (route == null || route.Count == 0) continue;
                             triedRoutes++;
-                            AddMacroCandidate(nextDict, node, state, route, target, targetCount, out var goal);
+                            AddMacroCandidate(nextDict, node, state, route, target, targetCount, visited, out var goal);
                             if (goal != null) return goal;
+                        }
+                    }
+
+                    // Floating holes (support below empty): stage support + fill hole as one macro action.
+                    int floatingTried = 0;
+                    foreach (var hole in holes)
+                    {
+                        if (floatingTried >= 4) break;
+                        if (hole.Y == 0) continue;
+                        var support = new Cell3(hole.X, hole.Y - 1, hole.Z);
+                        if (state.Get(support) != AnvilState.Empty) continue;
+                        floatingTried++;
+                        var supportSet = new HashSet<Cell3> { support };
+                        var offSorted1 = new List<Cell3>(offSources);
+                        offSorted1.Sort((a, b) => NearestDistance(a, new List<Cell3> { support }).CompareTo(NearestDistance(b, new List<Cell3> { support })));
+                        int s1Tried = 0;
+                        foreach (var src1 in offSorted1)
+                        {
+                            if (s1Tried >= 3) break;
+                            var route1 = RouteVoxel(state, src1, supportSet, Math.Min(opt.MaxTransferBfsNodes, 700), ct);
+                            if (route1 == null || route1.Count == 0) continue;
+                            s1Tried++;
+                            var state1 = state.Clone();
+                            foreach (var st in route1) AnvilRules.Apply(state1, st);
+
+                            var holeOnly = new HashSet<Cell3> { hole };
+                            var offSources2 = new List<Cell3>();
+                            for (int x = 0; x < 16; x++)
+                            for (int y = 0; y < 6; y++)
+                            for (int z = 0; z < 16; z++)
+                                if (state1.Get(x, y, z) == AnvilState.Metal && !target[x, y, z])
+                                    offSources2.Add(new Cell3(x, y, z));
+                            offSources2.Sort((a, b) => NearestDistance(a, new List<Cell3> { hole }).CompareTo(NearestDistance(b, new List<Cell3> { hole })));
+                            int s2Tried = 0;
+                            foreach (var src2 in offSources2)
+                            {
+                                if (s2Tried >= 3) break;
+                                var route2 = RouteVoxel(state1, src2, holeOnly, Math.Min(opt.MaxTransferBfsNodes, 700), ct);
+                                if (route2 == null || route2.Count == 0) continue;
+                                s2Tried++;
+                                var combined = new List<AnvilStep>(route1.Count + route2.Count);
+                                combined.AddRange(route1);
+                                combined.AddRange(route2);
+                                var ns = state1.Clone();
+                                foreach (var st in route2) AnvilRules.Apply(ns, st);
+                                var steps = new List<AnvilStep>(node.Steps.Count + combined.Count);
+                                steps.AddRange(node.Steps);
+                                steps.AddRange(combined);
+                                if (AnvilRules.MatchesRecipe(ns, target)) return steps;
+                                if (!visited.Contains(ns) && !nextDict.ContainsKey(ns))
+                                {
+                                    int sc = Heuristic(ns, target, targetCount);
+                                    nextDict[ns] = new MacroNode { State = ns, Steps = steps, Score = sc };
+                                }
+                            }
                         }
                     }
 
@@ -738,7 +793,7 @@ public static class AnvilSolver
                             var route = RouteVoxel(state, source, supports, Math.Min(opt.MaxTransferBfsNodes, 900), ct);
                             if (route == null || route.Count == 0) continue;
                             staged++;
-                            AddMacroCandidate(nextDict, node, state, route, target, targetCount, out var goal);
+                            AddMacroCandidate(nextDict, node, state, route, target, targetCount, visited, out var goal);
                             if (goal != null) return goal;
                         }
                     }
@@ -762,7 +817,7 @@ public static class AnvilSolver
                     foreach (var c in splitCandidates)
                     {
                         if (added >= 4) break;
-                        if (AddMacroState(nextDict, node, c.state, c.steps, c.score, target, targetCount, out var goal))
+                        if (AddMacroState(nextDict, node, c.state, c.steps, c.score, target, targetCount, visited, out var goal))
                         {
                             if (goal != null) return goal;
                             added++;
@@ -803,7 +858,7 @@ public static class AnvilSolver
                 foreach (var c in primitive)
                 {
                     if (primAdded >= 6) break;
-                    if (AddMacroState(nextDict, node, c.state, new List<AnvilStep> { c.step }, c.score, target, targetCount, out var goal))
+                    if (AddMacroState(nextDict, node, c.state, new List<AnvilStep> { c.step }, c.score, target, targetCount, visited, out var goal))
                     {
                         if (goal != null) return goal;
                         primAdded++;
@@ -833,7 +888,8 @@ public static class AnvilSolver
     }
 
     private static void AddMacroCandidate(Dictionary<AnvilState, MacroNode> dict, MacroNode parent,
-        AnvilState baseState, List<AnvilStep> routeSteps, bool[,,] target, int targetCount, out List<AnvilStep>? goal)
+        AnvilState baseState, List<AnvilStep> routeSteps, bool[,,] target, int targetCount,
+        HashSet<AnvilState> visited, out List<AnvilStep>? goal)
     {
         goal = null;
         var ns = baseState.Clone();
@@ -846,6 +902,7 @@ public static class AnvilSolver
             goal = steps;
             return;
         }
+        if (visited.Contains(ns)) return;
         int score = Heuristic(ns, target, targetCount);
         if (!dict.ContainsKey(ns))
             dict[ns] = new MacroNode { State = ns, Steps = steps, Score = score };
@@ -855,7 +912,7 @@ public static class AnvilSolver
 
     private static bool AddMacroState(Dictionary<AnvilState, MacroNode> dict, MacroNode parent,
         AnvilState candidateState, List<AnvilStep> candidateSteps, int score, bool[,,] target, int targetCount,
-        out List<AnvilStep>? goal)
+        HashSet<AnvilState> visited, out List<AnvilStep>? goal)
     {
         goal = null;
         if (AnvilRules.MatchesRecipe(candidateState, target))
@@ -865,6 +922,7 @@ public static class AnvilSolver
             goal.AddRange(candidateSteps);
             return true;
         }
+        if (visited.Contains(candidateState)) return false;
         if (dict.TryGetValue(candidateState, out var existing) && existing.Score <= score) return false;
         var steps = new List<AnvilStep>(parent.Steps.Count + candidateSteps.Count);
         steps.AddRange(parent.Steps);

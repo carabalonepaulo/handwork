@@ -1,0 +1,331 @@
+using HarmonyLib;
+using Vintagestory.API.Client;
+using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.Config;
+using Vintagestory.API.MathTools;
+using Vintagestory.GameContent;
+
+namespace Handwork;
+
+public partial class HandworkModSystem
+{
+    public const string AutoHotkeyCode = "handwork-auto";
+
+    private Harmony? _clientHarmony;
+    private long _clientTickId;
+    private EntityPlayer? _hookedPlayerEntity;
+
+    private bool _autoKeyWasDown;
+    private bool _autoWaitingRelease;
+    private bool _autoStartSent;
+    private long _autoStartSentAtMs;
+    private int _activeAutoSessionId;
+    private long _lastAutoHeartbeatMs;
+    private BlockPos? _autoTargetPos;
+    private AutoSurfaceKind _autoTargetKind;
+
+    internal enum AutoSurfaceKind
+    {
+        None,
+        Knapping,
+        ClayForming,
+        Smithing
+    }
+
+    public override void StartClientSide(ICoreClientAPI api)
+    {
+        ClientApi = api;
+        ClientConfig = new HandworkConfig();
+        _clientHarmony = new Harmony(Mod.Info.ModID + ".client");
+        ManualClientPatches.Apply(_clientHarmony, api);
+
+        api.Input.RegisterHotKey(AutoHotkeyCode, "Handwork: auto interaction (hold)", GlKeys.G, HotkeyType.CharacterControls);
+        _clientTickId = api.Event.RegisterGameTickListener(OnClientTick, 25);
+        api.Event.LeaveWorld += OnClientLeaveWorld;
+    }
+
+    private void OnClientLeaveWorld()
+    {
+        SendAutoStopIfActive();
+        _autoKeyWasDown = false;
+        _autoWaitingRelease = false;
+        _autoStartSent = false;
+        _autoTargetPos = null;
+        _autoTargetKind = AutoSurfaceKind.None;
+        UnhookPlayerAnimations();
+    }
+
+    private void DisposeClient()
+    {
+        OnClientLeaveWorld();
+        if (ClientApi != null && _clientTickId != 0)
+        {
+            try { ClientApi.Event.UnregisterGameTickListener(_clientTickId); } catch { }
+            try { ClientApi.Event.LeaveWorld -= OnClientLeaveWorld; } catch { }
+        }
+        _clientTickId = 0;
+        _clientHarmony?.UnpatchAll(Mod.Info.ModID + ".client");
+        _clientHarmony = null;
+    }
+
+    private void OnClientTick(float dt)
+    {
+        var capi = ClientApi;
+        if (capi == null) return;
+
+        EnsurePlayerAnimationHook(capi);
+        HandleAutoHotkey(capi);
+    }
+
+    // ------------------------------------------------------------------
+    // Hammer swing animation scaling (only when looking at an anvil)
+    // ------------------------------------------------------------------
+
+    private void EnsurePlayerAnimationHook(ICoreClientAPI capi)
+    {
+        var plr = capi.World?.Player;
+        var entity = plr?.Entity as EntityPlayer;
+        if (ReferenceEquals(entity, _hookedPlayerEntity)) return;
+
+        UnhookPlayerAnimations();
+        if (entity == null) return;
+        try
+        {
+            entity.TpAnimManager.OnStartAnimation += HammerAnimationHandler;
+            entity.SelfFpAnimManager.OnStartAnimation += HammerAnimationHandler;
+            _hookedPlayerEntity = entity;
+        }
+        catch (Exception e)
+        {
+            capi.Logger.Warning("[Handwork] Could not hook player animations: {0}", e.Message);
+        }
+    }
+
+    private void UnhookPlayerAnimations()
+    {
+        if (_hookedPlayerEntity == null) return;
+        try
+        {
+            _hookedPlayerEntity.TpAnimManager.OnStartAnimation -= HammerAnimationHandler;
+            _hookedPlayerEntity.SelfFpAnimManager.OnStartAnimation -= HammerAnimationHandler;
+        }
+        catch { }
+        _hookedPlayerEntity = null;
+    }
+
+    private bool HammerAnimationHandler(ref AnimationMetaData animationMeta, ref EnumHandling handling)
+    {
+        try
+        {
+            string? code = animationMeta.Code;
+            string? anim = animationMeta.Animation;
+            if (code == null || anim == null) return true;
+            if (!code.StartsWith("hammerhit", StringComparison.OrdinalIgnoreCase) &&
+                !anim.StartsWith("hammerhit", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            var capi = ClientApi;
+            BlockSelection? sel = capi?.World?.Player?.CurrentBlockSelection;
+            if (sel?.Position == null) return true;
+            if (capi!.World.BlockAccessor.GetBlockEntity(sel.Position) is not BlockEntityAnvil)
+                return true;
+
+            float interval = Math.Clamp(ClientConfig.Smithing.IntervalSeconds, 0.05f, 5f);
+            float baseSpeed = animationMeta.AnimationSpeed;
+            if (baseSpeed <= 0f) return true;
+            // hammerhit has 30 frames played at 30 fps * AnimationSpeed: duration = 1 / speed.
+            float baseDuration = 1f / baseSpeed;
+            if (interval < baseDuration - 0.001f)
+            {
+                var clone = animationMeta.Clone();
+                clone.AnimationSpeed = 1f / interval;
+                animationMeta = clone;
+            }
+        }
+        catch
+        {
+            // Never let a cosmetic animation issue break gameplay.
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------
+    // Auto hotkey client state machine
+    // ------------------------------------------------------------------
+
+    private void HandleAutoHotkey(ICoreClientAPI capi)
+    {
+        bool down = capi.Input.IsHotKeyPressed(AutoHotkeyCode);
+        long now = Environment.TickCount64;
+
+        if (!down)
+        {
+            if (_autoKeyWasDown)
+            {
+                SendAutoStopIfActive();
+                _autoStartSent = false;
+                _autoWaitingRelease = false;
+                _autoTargetPos = null;
+                _autoTargetKind = AutoSurfaceKind.None;
+            }
+            _autoKeyWasDown = false;
+            return;
+        }
+
+        if (!_autoKeyWasDown)
+        {
+            _autoKeyWasDown = true;
+            _autoWaitingRelease = false;
+            _autoStartSent = false;
+            _activeAutoSessionId = 0;
+            TryStartAuto(capi);
+        }
+
+        if (_autoWaitingRelease) return;
+
+        if (_activeAutoSessionId > 0)
+        {
+            // Cancel if the player moved the crosshair away or changed the target block/state.
+            var sel = capi.World?.Player?.CurrentBlockSelection;
+            if (sel?.Position == null || _autoTargetPos == null ||
+                !sel.Position.Equals(_autoTargetPos) ||
+                DetectEligibleSurface(capi, out var _, out var _) != _autoTargetKind)
+            {
+                SendAutoStopIfActive();
+                _autoWaitingRelease = true;
+                _autoTargetPos = null;
+                _autoTargetKind = AutoSurfaceKind.None;
+                return;
+            }
+
+            if (now - _lastAutoHeartbeatMs >= 250)
+            {
+                _lastAutoHeartbeatMs = now;
+                _clientChannel?.SendPacket(new AutoHeartbeatPacket { SessionId = _activeAutoSessionId });
+            }
+        }
+        else if (_autoStartSent && now - _autoStartSentAtMs > 3000)
+        {
+            // No response from server (should not normally happen); let key release re-arm.
+            _autoStartSent = false;
+            _autoWaitingRelease = true;
+        }
+    }
+
+    private void TryStartAuto(ICoreClientAPI capi)
+    {
+        var player = capi.World?.Player;
+        if (player == null) return;
+
+        AutoSurfaceKind kind = DetectEligibleSurface(capi, out var pos, out _);
+        if (kind == AutoSurfaceKind.None || pos == null) return;
+
+        var cfg = ClientConfig;
+        bool enabled = kind switch
+        {
+            AutoSurfaceKind.Knapping => cfg.Knapping.AutoEnabled,
+            AutoSurfaceKind.ClayForming => cfg.ClayForming.AutoEnabled,
+            AutoSurfaceKind.Smithing => cfg.Smithing.AutoEnabled,
+            _ => false
+        };
+        if (!enabled) return; // feature effectively does not exist for the client
+
+        _autoTargetPos = pos.Copy();
+        _autoTargetKind = kind;
+        _autoStartSent = true;
+        _autoStartSentAtMs = Environment.TickCount64;
+        _activeAutoSessionId = 0;
+        _clientChannel?.SendPacket(new AutoStartPacket
+        {
+            X = pos.X,
+            Y = pos.Y,
+            Z = pos.Z,
+            HotbarSlot = 0
+        });
+    }
+
+    private AutoSurfaceKind DetectEligibleSurface(ICoreClientAPI capi, out BlockPos? pos, out BlockEntity? beOut)
+    {
+        pos = null;
+        beOut = null;
+        var sel = capi.World?.Player?.CurrentBlockSelection;
+        if (sel?.Position == null) return AutoSurfaceKind.None;
+        var player = capi.World.Player;
+        if (player == null) return AutoSurfaceKind.None;
+        bool sneaking = player.Entity?.Controls?.ShiftKey == true;
+        if (sneaking) return AutoSurfaceKind.None;
+
+        var be = capi.World.BlockAccessor.GetBlockEntity(sel.Position);
+        var slot = player.InventoryManager?.ActiveHotbarSlot;
+        var stack = slot?.Itemstack;
+        if (be == null || stack == null) return AutoSurfaceKind.None;
+
+        if (be is BlockEntityKnappingSurface ks)
+        {
+            if (ks.SelectedRecipe == null) return AutoSurfaceKind.None;
+            bool knappable = stack.Collectible is ItemFlint || stack.Collectible.Attributes?.IsTrue("knappable") == true;
+            if (!knappable) return AutoSurfaceKind.None;
+            pos = sel.Position;
+            beOut = be;
+            return AutoSurfaceKind.Knapping;
+        }
+
+        if (be is BlockEntityClayForm cf)
+        {
+            if (cf.SelectedRecipe == null || !cf.CanWorkCurrent) return AutoSurfaceKind.None;
+            if (stack.Collectible is not ItemClay clay) return AutoSurfaceKind.None;
+            string? baseType = cf.BaseMaterial?.Collectible?.Variant?["type"];
+            string? clayType = clay.Variant?["type"];
+            if (baseType == null || clayType == null || !string.Equals(baseType, clayType, StringComparison.OrdinalIgnoreCase))
+                return AutoSurfaceKind.None;
+            pos = sel.Position;
+            beOut = be;
+            return AutoSurfaceKind.ClayForming;
+        }
+
+        if (be is BlockEntityAnvil anvil)
+        {
+            if (anvil.WorkItemStack == null || anvil.SelectedRecipe == null) return AutoSurfaceKind.None;
+            if (!anvil.CanWorkCurrent) return AutoSurfaceKind.None;
+            if (stack.Collectible is not ItemHammer) return AutoSurfaceKind.None;
+            pos = sel.Position;
+            beOut = be;
+            return AutoSurfaceKind.Smithing;
+        }
+
+        return AutoSurfaceKind.None;
+    }
+
+    private void SendAutoStopIfActive()
+    {
+        if (_activeAutoSessionId > 0)
+        {
+            _clientChannel?.SendPacket(new AutoStopPacket { SessionId = _activeAutoSessionId });
+            _activeAutoSessionId = 0;
+        }
+        _autoStartSent = false;
+    }
+
+    private void OnAutoResultPacket(AutoResultPacket packet)
+    {
+        long now = Environment.TickCount64;
+        if (packet.Status == AutoResultStatus.Started)
+        {
+            _activeAutoSessionId = packet.SessionId;
+            _autoStartSent = false;
+            _lastAutoHeartbeatMs = now;
+            return;
+        }
+
+        // Finished, Stopped, Rejected: do not restart until the hotkey is released.
+        if (packet.SessionId == _activeAutoSessionId || _autoStartSent || packet.Status == AutoResultStatus.Rejected)
+        {
+            _activeAutoSessionId = 0;
+            _autoStartSent = false;
+            _autoWaitingRelease = true;
+            _autoTargetPos = null;
+            _autoTargetKind = AutoSurfaceKind.None;
+        }
+    }
+}

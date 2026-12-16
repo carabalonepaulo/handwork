@@ -1,0 +1,679 @@
+using System.Reflection;
+using Handwork.Solver;
+using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.Config;
+using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+using Vintagestory.GameContent;
+
+namespace Handwork;
+
+public partial class HandworkModSystem
+{
+    private sealed class AutoPlan
+    {
+        public AutoKind Kind;
+        public List<KnappingStep>? Knapping;
+        public List<ClayStep>? Clay;
+        public List<AnvilStep>? Anvil;
+        public string? ErrorMessage;
+        public int RecipeId;
+    }
+
+    private enum AutoKind { Knapping, ClayForming, Smithing }
+
+    private sealed class AutoSession
+    {
+        public int Id;
+        public string PlayerUid = "";
+        public IServerPlayer Player = null!;
+        public BlockPos Pos = null!;
+        public AutoKind Kind;
+        public int RecipeId;
+        public long LastHeartbeatMs;
+        public long NextStepMs;
+        public int StepIndex;
+        public Task<AutoPlan>? PlanningTask;
+        public AutoPlan? Plan;
+        public CancellationTokenSource Cts = new();
+        public bool Ready;
+        public bool[]? ExpectedKnap; // 256
+        public bool[,,]? ExpectedClay; // 16x16x16
+        public AnvilState? ExpectedAnvil;
+    }
+
+    private readonly Dictionary<string, AutoSession> _sessions = new();
+    private int _nextSessionId = 1;
+
+    private static readonly MethodInfo? KnapOnUseOver = typeof(BlockEntityKnappingSurface).GetMethod(
+        "OnUseOver", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null,
+        new[] { typeof(IPlayer), typeof(Vec3i), typeof(BlockFacing), typeof(bool) }, null);
+
+    private static readonly MethodInfo? AnvilOnUseOver = typeof(BlockEntityAnvil).GetMethod(
+        "OnUseOver", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null,
+        new[] { typeof(IPlayer), typeof(Vec3i), typeof(BlockSelection) }, null);
+
+    private void OnServerAutoTick(float dt)
+    {
+        if (ServerApi == null || _sessions.Count == 0) return;
+        long now = Environment.TickCount64;
+        string[] keys = _sessions.Keys.ToArray();
+        foreach (string uid in keys)
+        {
+            if (!_sessions.TryGetValue(uid, out var s)) continue;
+            try
+            {
+                if (!IsPlayerOnline(s.Player) || now - s.LastHeartbeatMs > 1500)
+                {
+                    StopSession(uid, AutoResultStatus.Stopped, sendResult: true);
+                    continue;
+                }
+
+                if (s.PlanningTask != null)
+                {
+                    if (!s.PlanningTask.IsCompleted) continue;
+                    AutoPlan? plan;
+                    try { plan = s.PlanningTask.Result; }
+                    catch (Exception e)
+                    {
+                        Api?.Logger.Warning("[Handwork] Auto plan failed for {0}: {1}", s.Player.PlayerName, e.Message);
+                        StopSession(uid, AutoResultStatus.Stopped, sendResult: true);
+                        continue;
+                    }
+                    s.PlanningTask = null;
+                    if (plan == null)
+                    {
+                        StopSession(uid, AutoResultStatus.Stopped, sendResult: true);
+                        continue;
+                    }
+                    if (!string.IsNullOrEmpty(plan.ErrorMessage))
+                    {
+                        SendLocalMessage(s.Player, plan.ErrorMessage!);
+                        StopSession(uid, AutoResultStatus.Stopped, sendResult: true);
+                        continue;
+                    }
+                    s.Plan = plan;
+                    s.Ready = true;
+                    s.NextStepMs = now; // first step immediately on press
+                }
+
+                if (!s.Ready || s.Plan == null) continue;
+                if (now < s.NextStepMs) continue;
+
+                ExecuteAutoStep(s);
+            }
+            catch (Exception e)
+            {
+                Api?.Logger.Warning("[Handwork] Auto session error for {0}: {1}", s.Player?.PlayerName, e.Message);
+                StopSession(uid, AutoResultStatus.Stopped, sendResult: true);
+            }
+        }
+    }
+
+    private static bool IsPlayerOnline(IServerPlayer player)
+    {
+        var sapi = ServerApi;
+        if (sapi == null || player == null) return false;
+        foreach (var p in sapi.World.AllOnlinePlayers)
+            if (ReferenceEquals(p, player)) return true;
+        return false;
+    }
+
+    private void ExecuteAutoStep(AutoSession s)
+    {
+        long now = Environment.TickCount64;
+        float interval = s.Kind switch
+        {
+            AutoKind.Knapping => ServerConfig.Knapping.IntervalSeconds,
+            AutoKind.ClayForming => ServerConfig.ClayForming.IntervalSeconds,
+            AutoKind.Smithing => ServerConfig.Smithing.IntervalSeconds,
+            _ => 0.25f
+        };
+        long intervalMs = (long)Math.Max(50, Math.Round(interval * 1000.0));
+        s.NextStepMs = now + intervalMs;
+
+        if (!IsPlayerOnline(s.Player)) { StopSession(s.PlayerUid, AutoResultStatus.Stopped, true); return; }
+        if (!InReachAndAllowed(s.Player, s.Pos)) { StopSession(s.PlayerUid, AutoResultStatus.Stopped, true); return; }
+        var be = ServerApi!.World.BlockAccessor.GetBlockEntity(s.Pos);
+
+        switch (s.Kind)
+        {
+            case AutoKind.Knapping: ExecuteKnappingStep(s, be); break;
+            case AutoKind.ClayForming: ExecuteClayStep(s, be); break;
+            case AutoKind.Smithing: ExecuteAnvilStep(s, be); break;
+        }
+    }
+
+    private void ExecuteKnappingStep(AutoSession s, BlockEntity? be)
+    {
+        if (s.Plan?.Knapping == null) { StopSession(s.PlayerUid, AutoResultStatus.Stopped, true); return; }
+        if (s.StepIndex >= s.Plan.Knapping.Count)
+        {
+            FinishOrStop(s, AutoResultStatus.Finished);
+            return;
+        }
+        if (be is not BlockEntityKnappingSurface ks || ks.SelectedRecipe == null || ks.SelectedRecipe.RecipeId != s.RecipeId)
+        {
+            FinishOrStop(s, AutoResultStatus.Finished);
+            return;
+        }
+        if (!ExpectedKnapMatches(s, ks))
+        {
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+        if (KnapOnUseOver == null)
+        {
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+
+        var step = s.Plan.Knapping[s.StepIndex++];
+        try
+        {
+            KnapOnUseOver.Invoke(ks, new object[]
+            {
+                s.Player,
+                new Vec3i(step.Voxel.X, 0, step.Voxel.Z),
+                BlockFacing.UP,
+                true
+            });
+        }
+        catch (Exception e)
+        {
+            Api?.Logger.Warning("[Handwork] Knapping auto step failed: {0}", e.InnerException?.Message ?? e.Message);
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+
+        var again = ServerApi!.World.BlockAccessor.GetBlockEntity(s.Pos);
+        if (again is not BlockEntityKnappingSurface ks2 || ks2.SelectedRecipe == null)
+        {
+            FinishOrStop(s, AutoResultStatus.Finished);
+            return;
+        }
+        // Update expected from actual state for the next step.
+        var actual = CopyKnap(ks2.Voxels);
+        s.ExpectedKnap = actual;
+        if (s.StepIndex >= s.Plan.Knapping.Count)
+            FinishOrStop(s, AutoResultStatus.Finished);
+    }
+
+    private void ExecuteClayStep(AutoSession s, BlockEntity? be)
+    {
+        if (s.Plan?.Clay == null) { StopSession(s.PlayerUid, AutoResultStatus.Stopped, true); return; }
+        if (s.StepIndex >= s.Plan.Clay.Count)
+        {
+            FinishOrStop(s, AutoResultStatus.Finished);
+            return;
+        }
+        if (be is not BlockEntityClayForm cf || cf.SelectedRecipe == null || cf.SelectedRecipe.RecipeId != s.RecipeId)
+        {
+            FinishOrStop(s, AutoResultStatus.Finished);
+            return;
+        }
+        if (!ExpectedClayMatches(s, cf))
+        {
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+
+        var step = s.Plan.Clay[s.StepIndex++];
+        ItemSlot slot = s.Player.InventoryManager.ActiveHotbarSlot;
+        if (slot?.Itemstack == null || slot.Itemstack.Collectible is not ItemClay clay)
+        {
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+        string? baseType = cf.BaseMaterial?.Collectible?.Variant?["type"];
+        string? clayType = clay.Variant?["type"];
+        if (baseType == null || clayType == null || !string.Equals(baseType, clayType, StringComparison.OrdinalIgnoreCase))
+        {
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+
+        if (!step.Remove)
+        {
+            // Mirror ItemClay.OnHeldInteractStop clay consumption.
+            if (cf.AvailableVoxels <= 0)
+            {
+                // Keep the last clay piece in hand so OnUseOver still has an active clay stack
+                // (vanilla empties the slot on TakeOut of the last item and OnUseOver then returns).
+                if (slot.StackSize <= 1)
+                {
+                    SendLocalMessage(s.Player, "Handwork: out of clay.");
+                    StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+                    return;
+                }
+                slot.TakeOut(1);
+                slot.MarkDirty();
+                cf.AvailableVoxels += 25;
+            }
+        }
+
+        var attrs = slot.Itemstack!.Attributes;
+        bool hadToolMode = attrs.HasAttribute("toolMode");
+        int oldToolMode = attrs.GetInt("toolMode");
+        try
+        {
+            attrs.SetInt("toolMode", 0); // auto always uses 1x1 exact edits
+            cf.OnUseOver(s.Player, new Vec3i(step.Voxel.X, step.Voxel.Y, step.Voxel.Z), BlockFacing.UP, step.Remove);
+        }
+        finally
+        {
+            if (hadToolMode) attrs.SetInt("toolMode", oldToolMode);
+            else attrs.RemoveAttribute("toolMode");
+        }
+
+        var again = ServerApi!.World.BlockAccessor.GetBlockEntity(s.Pos) as BlockEntityClayForm;
+        if (again == null || again.SelectedRecipe == null)
+        {
+            FinishOrStop(s, AutoResultStatus.Finished);
+            return;
+        }
+        s.ExpectedClay = CopyClay(again.Voxels);
+        if (s.StepIndex >= s.Plan.Clay.Count)
+            FinishOrStop(s, AutoResultStatus.Finished);
+    }
+
+    private void ExecuteAnvilStep(AutoSession s, BlockEntity? be)
+    {
+        if (s.Plan?.Anvil == null) { StopSession(s.PlayerUid, AutoResultStatus.Stopped, true); return; }
+        if (s.StepIndex >= s.Plan.Anvil.Count)
+        {
+            FinishOrStop(s, AutoResultStatus.Finished);
+            return;
+        }
+        if (be is not BlockEntityAnvil anvil || anvil.WorkItemStack == null ||
+            anvil.SelectedRecipe == null || anvil.SelectedRecipe.RecipeId != s.RecipeId)
+        {
+            FinishOrStop(s, AutoResultStatus.Finished);
+            return;
+        }
+        if (!anvil.CanWorkCurrent)
+        {
+            SendLocalMessage(s.Player, "Handwork: the metal is too cold. Reheat it and try again.");
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+        if (!ExpectedAnvilMatches(s, anvil))
+        {
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+        if (AnvilOnUseOver == null)
+        {
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+
+        ItemSlot slot = s.Player.InventoryManager.ActiveHotbarSlot;
+        if (slot?.Itemstack == null || slot.Itemstack.Collectible is not ItemHammer)
+        {
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+
+        var step = s.Plan.Anvil[s.StepIndex++];
+        int mode = step.Kind switch
+        {
+            AnvilActionKind.Hit => 0,
+            AnvilActionKind.Split => 5,
+            AnvilActionKind.Upset => ModeForFace(s.Player, step.Face),
+            _ => 0
+        };
+        if (mode < 0)
+        {
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+
+        var attrs = slot.Itemstack!.Attributes;
+        bool hadToolMode = attrs.HasAttribute("toolMode");
+        int oldToolMode = attrs.GetInt("toolMode");
+        try
+        {
+            attrs.SetInt("toolMode", mode);
+            AnvilOnUseOver.Invoke(anvil, new object[]
+            {
+                s.Player,
+                new Vec3i(step.Voxel.X, step.Voxel.Y, step.Voxel.Z),
+                new BlockSelection { Position = s.Pos }
+            });
+        }
+        catch (Exception e)
+        {
+            Api?.Logger.Warning("[Handwork] Anvil auto step failed: {0}", e.InnerException?.Message ?? e.Message);
+            StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+            return;
+        }
+        finally
+        {
+            if (slot.Itemstack != null)
+            {
+                var a = slot.Itemstack.Attributes;
+                if (hadToolMode) a.SetInt("toolMode", oldToolMode);
+                else a.RemoveAttribute("toolMode");
+            }
+        }
+
+        var again = ServerApi!.World.BlockAccessor.GetBlockEntity(s.Pos) as BlockEntityAnvil;
+        if (again == null || again.WorkItemStack == null || again.SelectedRecipe == null)
+        {
+            FinishOrStop(s, AutoResultStatus.Finished);
+            return;
+        }
+        s.ExpectedAnvil = AnvilState.FromArray(again.Voxels);
+        if (s.StepIndex >= s.Plan.Anvil.Count)
+            FinishOrStop(s, AutoResultStatus.Finished);
+    }
+
+    private static int ModeForFace(IPlayer player, Direction wanted)
+    {
+        float yaw = GameMath.Mod(player.Entity.Pos.Yaw, 2 * GameMath.PI);
+        for (int i = 1; i <= 4; i++)
+        {
+            BlockFacing baseFace = i switch
+            {
+                1 => BlockFacing.NORTH,
+                2 => BlockFacing.EAST,
+                3 => BlockFacing.SOUTH,
+                _ => BlockFacing.WEST
+            };
+            BlockFacing mapped = baseFace.FaceWhenRotatedBy(0, yaw - GameMath.PI, 0);
+            var wantFacing = wanted switch
+            {
+                Direction.North => BlockFacing.NORTH,
+                Direction.East => BlockFacing.EAST,
+                Direction.South => BlockFacing.SOUTH,
+                _ => BlockFacing.WEST
+            };
+            if (mapped == wantFacing) return i;
+        }
+        return -1;
+    }
+
+    private static bool ExpectedKnapMatches(AutoSession s, BlockEntityKnappingSurface ks)
+    {
+        if (s.ExpectedKnap == null || s.ExpectedKnap.Length != 256) return false;
+        var v = ks.Voxels;
+        for (int x = 0; x < 16; x++)
+        for (int z = 0; z < 16; z++)
+            if (s.ExpectedKnap[x * 16 + z] != v[x, z]) return false;
+        return true;
+    }
+
+    private static bool[] CopyKnap(bool[,] v)
+    {
+        var r = new bool[256];
+        for (int x = 0; x < 16; x++)
+        for (int z = 0; z < 16; z++)
+            r[x * 16 + z] = v[x, z];
+        return r;
+    }
+
+    private static bool ExpectedClayMatches(AutoSession s, BlockEntityClayForm cf)
+    {
+        if (s.ExpectedClay == null) return false;
+        for (int x = 0; x < 16; x++)
+        for (int y = 0; y < 16; y++)
+        for (int z = 0; z < 16; z++)
+            if (s.ExpectedClay[x, y, z] != cf.Voxels[x, y, z]) return false;
+        return true;
+    }
+
+    private static bool[,,] CopyClay(bool[,,] v)
+    {
+        var r = new bool[16, 16, 16];
+        for (int x = 0; x < 16; x++)
+        for (int y = 0; y < 16; y++)
+        for (int z = 0; z < 16; z++)
+            r[x, y, z] = v[x, y, z];
+        return r;
+    }
+
+    private static bool ExpectedAnvilMatches(AutoSession s, BlockEntityAnvil anvil)
+    {
+        if (s.ExpectedAnvil == null) return false;
+        var actual = AnvilState.FromArray(anvil.Voxels);
+        return s.ExpectedAnvil.ContentEquals(actual);
+    }
+
+    private void FinishOrStop(AutoSession s, byte status)
+    {
+        StopSession(s.PlayerUid, status, sendResult: true);
+    }
+
+    private bool InReachAndAllowed(IServerPlayer player, BlockPos pos)
+    {
+        var sapi = ServerApi;
+        if (sapi == null || player?.Entity == null) return false;
+        try
+        {
+            if (!sapi.World.Claims.TryAccess(player, pos, EnumBlockAccessFlags.Use)) return false;
+            double max = (player.WorldData?.PickingRange ?? 5.5) + 2.0;
+            var e = player.Entity;
+            double dx = e.Pos.X - (pos.X + 0.5);
+            double dy = (e.Pos.Y + e.LocalEyePos.Y) - (pos.Y + 0.5);
+            double dz = e.Pos.Z - (pos.Z + 0.5);
+            return dx * dx + dy * dy + dz * dz <= max * max;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void OnAutoStartPacket(IServerPlayer player, AutoStartPacket packet)
+    {
+        if (ServerApi == null || player == null) return;
+        string uid = player.PlayerUID ?? "";
+        if (_sessions.ContainsKey(uid))
+        {
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+        if (packet == null) return;
+
+        var pos = new BlockPos(packet.X, packet.Y, packet.Z);
+        if (!InReachAndAllowed(player, pos))
+        {
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+
+        var be = ServerApi.World.BlockAccessor.GetBlockEntity(pos);
+        ItemSlot? slot = player.InventoryManager?.ActiveHotbarSlot;
+        var stack = slot?.Itemstack;
+        if (be == null || stack == null)
+        {
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+
+        AutoKind kind;
+        int recipeId;
+        bool autoEnabled;
+        object snapshot;
+
+        if (be is BlockEntityKnappingSurface ks)
+        {
+            if (ks.SelectedRecipe == null) { SendAutoResult(player, 0, AutoResultStatus.Rejected); return; }
+            bool knappable = stack.Collectible is ItemFlint || stack.Collectible.Attributes?.IsTrue("knappable") == true;
+            if (!knappable) { SendAutoResult(player, 0, AutoResultStatus.Rejected); return; }
+            kind = AutoKind.Knapping;
+            autoEnabled = ServerConfig.Knapping.AutoEnabled;
+            recipeId = ks.SelectedRecipe.RecipeId;
+            var cur = new bool[16, 16];
+            for (int x = 0; x < 16; x++)
+            for (int z = 0; z < 16; z++)
+                cur[x, z] = ks.Voxels[x, z];
+            var target = new bool[16, 16];
+            for (int x = 0; x < 16; x++)
+            for (int z = 0; z < 16; z++)
+                target[x, z] = ks.SelectedRecipe.Voxels[x, 0, z];
+            snapshot = new KnapPlanInput(cur, target);
+        }
+        else if (be is BlockEntityClayForm cf)
+        {
+            if (cf.SelectedRecipe == null || !cf.CanWorkCurrent) { SendAutoResult(player, 0, AutoResultStatus.Rejected); return; }
+            if (stack.Collectible is not ItemClay clay) { SendAutoResult(player, 0, AutoResultStatus.Rejected); return; }
+            string? baseType = cf.BaseMaterial?.Collectible?.Variant?["type"];
+            string? clayType = clay.Variant?["type"];
+            if (baseType == null || clayType == null || !string.Equals(baseType, clayType, StringComparison.OrdinalIgnoreCase))
+            {
+                SendAutoResult(player, 0, AutoResultStatus.Rejected);
+                return;
+            }
+            kind = AutoKind.ClayForming;
+            autoEnabled = ServerConfig.ClayForming.AutoEnabled;
+            recipeId = cf.SelectedRecipe.RecipeId;
+            var cur = CopyClay(cf.Voxels);
+            var target = CopyClay(cf.SelectedRecipe.Voxels);
+            snapshot = new ClayPlanInput(cur, target);
+        }
+        else if (be is BlockEntityAnvil anvil)
+        {
+            if (anvil.WorkItemStack == null || anvil.SelectedRecipe == null || !anvil.CanWorkCurrent)
+            {
+                SendAutoResult(player, 0, AutoResultStatus.Rejected);
+                return;
+            }
+            if (stack.Collectible is not ItemHammer) { SendAutoResult(player, 0, AutoResultStatus.Rejected); return; }
+            kind = AutoKind.Smithing;
+            autoEnabled = ServerConfig.Smithing.AutoEnabled;
+            recipeId = anvil.SelectedRecipe.RecipeId;
+            var targetVoxels = anvil.recipeVoxels;
+            snapshot = new AnvilPlanInput(AnvilState.FromArray(anvil.Voxels), (bool[,,])targetVoxels.Clone());
+        }
+        else
+        {
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+
+        if (!autoEnabled)
+        {
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+
+        var s = new AutoSession
+        {
+            Id = _nextSessionId++,
+            PlayerUid = uid,
+            Player = player,
+            Pos = pos,
+            Kind = kind,
+            RecipeId = recipeId,
+            LastHeartbeatMs = Environment.TickCount64,
+            NextStepMs = Environment.TickCount64
+        };
+
+        // Store expected state snapshots on the main thread.
+        switch (snapshot)
+        {
+            case KnapPlanInput k:
+                s.ExpectedKnap = CopyKnap(k.Current);
+                s.PlanningTask = Task.Run(() =>
+                {
+                    var steps = KnappingSolver.Solve(k.Current, k.Target);
+                    return new AutoPlan { Kind = AutoKind.Knapping, Knapping = steps, RecipeId = recipeId };
+                });
+                break;
+            case ClayPlanInput c:
+                s.ExpectedClay = CopyClay(c.Current);
+                s.PlanningTask = Task.Run(() =>
+                {
+                    var steps = ClaySolver.Solve(c.Current, c.Target);
+                    return new AutoPlan { Kind = AutoKind.ClayForming, Clay = steps, RecipeId = recipeId };
+                });
+                break;
+            case AnvilPlanInput a:
+                s.ExpectedAnvil = a.Current.Clone();
+                s.PlanningTask = Task.Run(() =>
+                {
+                    var result = AnvilSolver.Solve(a.Current, a.Target, new AnvilSolverOptions
+                    {
+                        MacroBeamWidth = 16,
+                        TimeBudgetMs = 2500
+                    });
+                    if (result.Solved)
+                        return new AutoPlan { Kind = AutoKind.Smithing, Anvil = result.Plan, RecipeId = recipeId };
+                    if (result.Info.MetalShort > 0)
+                    {
+                        int shortCount = result.Info.MetalShort;
+                        int additional = Math.Max(1, (int)Math.Ceiling(shortCount / 42.0));
+                        int total = Math.Max(additional, (int)Math.Ceiling(result.Info.TargetCount / 42.0));
+                        return new AutoPlan
+                        {
+                            Kind = AutoKind.Smithing,
+                            RecipeId = recipeId,
+                            ErrorMessage = $"Handwork: needs {additional} more ingot{(additional == 1 ? "" : "s")} ({total} total)."
+                        };
+                    }
+                    return new AutoPlan
+                    {
+                        Kind = AutoKind.Smithing,
+                        RecipeId = recipeId,
+                        ErrorMessage = "Handwork: could not find a forge plan."
+                    };
+                });
+                break;
+        }
+
+        _sessions[uid] = s;
+        SendAutoResult(player, s.Id, AutoResultStatus.Started);
+    }
+
+    private sealed record KnapPlanInput(bool[,] Current, bool[,] Target);
+    private sealed record ClayPlanInput(bool[,,] Current, bool[,,] Target);
+    private sealed record AnvilPlanInput(AnvilState Current, bool[,,] Target);
+
+    private void OnAutoStopPacket(IServerPlayer player, AutoStopPacket packet)
+    {
+        if (player == null) return;
+        StopSession(player.PlayerUID ?? "", AutoResultStatus.Stopped, sendResult: true);
+    }
+
+    private void OnAutoHeartbeatPacket(IServerPlayer player, AutoHeartbeatPacket packet)
+    {
+        if (player == null) return;
+        string uid = player.PlayerUID ?? "";
+        if (_sessions.TryGetValue(uid, out var s) && s.Id == packet.SessionId)
+            s.LastHeartbeatMs = Environment.TickCount64;
+    }
+
+    private void StopSessionForPlayer(string? uid)
+    {
+        if (uid == null) return;
+        StopSession(uid, AutoResultStatus.Stopped, sendResult: false);
+    }
+
+    private void StopAllSessions()
+    {
+        foreach (string uid in _sessions.Keys.ToArray())
+            StopSession(uid, AutoResultStatus.Stopped, sendResult: false);
+    }
+
+    private void StopSession(string uid, byte status, bool sendResult)
+    {
+        if (!_sessions.TryGetValue(uid, out var s)) return;
+        _sessions.Remove(uid);
+        try { s.Cts.Cancel(); } catch { }
+        if (sendResult) SendAutoResult(s.Player, s.Id, status);
+    }
+
+    private void SendAutoResult(IServerPlayer player, int sessionId, byte status)
+    {
+        _serverChannel?.SendPacket(new AutoResultPacket { SessionId = sessionId, Status = status }, player);
+    }
+
+    private void SendLocalMessage(IServerPlayer player, string message)
+    {
+        try { player.SendMessage(0, message, EnumChatType.Notification); }
+        catch (Exception e) { Api?.Logger.Warning("[Handwork] Could not send message: {0}", e.Message); }
+    }
+}

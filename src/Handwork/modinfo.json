@@ -1,0 +1,15 @@
+{
+  "type": "code",
+  "modid": "handwork",
+  "name": "Handwork",
+  "authors": ["kelaia"],
+  "description": "Configurable hand-crafting pace and server-authoritative auto interaction for knapping, clayforming and anvil smithing.",
+  "version": "0.1.0",
+  "dependencies": {
+    "game": "1.22.0"
+  },
+  "side": "Universal",
+  "requiredOnClient": true,
+  "requiredOnServer": true,
+  "networkVersion": "1.0.0"
+}
