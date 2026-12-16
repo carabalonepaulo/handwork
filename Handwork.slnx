@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Handwork.Solver/Handwork.Solver.csproj" />
+    <Project Path="src/Handwork/Handwork.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Handwork.Solver.Tests/Handwork.Solver.Tests.csproj" />
+  </Folder>
+</Solution>
