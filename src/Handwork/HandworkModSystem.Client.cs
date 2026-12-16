@@ -40,7 +40,7 @@ public partial class HandworkModSystem
         _clientHarmony = new Harmony(Mod.Info.ModID + ".client");
         ManualClientPatches.Apply(_clientHarmony, api);
 
-        api.Input.RegisterHotKey(AutoHotkeyCode, "Handwork: auto interaction (hold)", GlKeys.G, HotkeyType.CharacterControls);
+        api.Input.RegisterHotKey(AutoHotkeyCode, "Handwork: auto interaction (hold)", GlKeys.R, HotkeyType.CharacterControls);
         _clientTickId = api.Event.RegisterGameTickListener(OnClientTick, 25);
         api.Event.LeaveWorld += OnClientLeaveWorld;
     }
@@ -253,8 +253,6 @@ public partial class HandworkModSystem
         if (sel?.Position == null) return AutoSurfaceKind.None;
         var player = capi.World.Player;
         if (player == null) return AutoSurfaceKind.None;
-        bool sneaking = player.Entity?.Controls?.ShiftKey == true;
-        if (sneaking) return AutoSurfaceKind.None;
 
         var be = capi.World.BlockAccessor.GetBlockEntity(sel.Position);
         var slot = player.InventoryManager?.ActiveHotbarSlot;
