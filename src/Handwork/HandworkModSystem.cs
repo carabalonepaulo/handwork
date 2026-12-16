@@ -95,6 +95,9 @@ public partial class HandworkModSystem : ModSystem
             ClientApi = capi;
             _clientChannel = capi.Network.RegisterChannel(ChannelName)
                 .RegisterMessageType<ConfigSnapshotPacket>()
+                .RegisterMessageType<AutoStartPacket>()
+                .RegisterMessageType<AutoStopPacket>()
+                .RegisterMessageType<AutoHeartbeatPacket>()
                 .RegisterMessageType<AutoResultPacket>()
                 .SetMessageHandler<ConfigSnapshotPacket>(OnConfigSnapshot)
                 .SetMessageHandler<AutoResultPacket>(OnAutoResultPacket);
