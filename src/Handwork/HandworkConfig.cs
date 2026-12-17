@@ -15,11 +15,11 @@ public sealed class KnappingConfig
     [DefaultValue(100f)]
     public float ManualIntervalMilliseconds { get; set; } = 100f;
 
-    [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: 250 ms).")]
+    [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held.")]
     [DefaultValue(200f)]
     public float AutoIntervalMilliseconds { get; set; } = 200f;
 
-    [Description("Allow the auto hotkey to perform knapping. Vanilla has no auto mode.")]
+    [Description("Allow the auto hotkey to perform knapping.")]
     [DefaultValue(true)]
     public bool AutoEnabled { get; set; } = true;
 }
@@ -30,11 +30,11 @@ public sealed class ClayFormingConfig
     [DefaultValue(100f)]
     public float ManualIntervalMilliseconds { get; set; } = 100f;
 
-    [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: 250 ms).")]
+    [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held.")]
     [DefaultValue(175f)]
     public float AutoIntervalMilliseconds { get; set; } = 175f;
 
-    [Description("Allow the auto hotkey to perform clay forming. Vanilla has no auto mode.")]
+    [Description("Allow the auto hotkey to perform clay forming.")]
     [DefaultValue(true)]
     public bool AutoEnabled { get; set; } = true;
 }
@@ -45,11 +45,11 @@ public sealed class SmithingConfig
     [DefaultValue(200f)]
     public float ManualIntervalMilliseconds { get; set; } = 200f;
 
-    [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: ~750 ms).")]
+    [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held.")]
     [DefaultValue(250f)]
     public float AutoIntervalMilliseconds { get; set; } = 250f;
 
-    [Description("Allow the auto hotkey to perform anvil smithing. Vanilla has no auto mode.")]
+    [Description("Allow the auto hotkey to perform anvil smithing.")]
     [DefaultValue(true)]
     public bool AutoEnabled { get; set; } = true;
 }
@@ -79,11 +79,11 @@ public sealed class HandworkConfigFlat
     [DefaultValue(100f)]
     public float KnappingManualIntervalMilliseconds { get; set; } = 100f;
 
-    [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: 250 ms).")]
+    [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held.")]
     [DefaultValue(200f)]
     public float KnappingAutoIntervalMilliseconds { get; set; } = 200f;
 
-    [Description("Allow the auto hotkey to perform knapping. Vanilla has no auto mode.")]
+    [Description("Allow the auto hotkey to perform knapping.")]
     [DefaultValue(true)]
     public bool KnappingAutoEnabled { get; set; } = true;
 
@@ -91,11 +91,11 @@ public sealed class HandworkConfigFlat
     [DefaultValue(100f)]
     public float ClayFormingManualIntervalMilliseconds { get; set; } = 100f;
 
-    [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: 250 ms).")]
+    [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held.")]
     [DefaultValue(175f)]
     public float ClayFormingAutoIntervalMilliseconds { get; set; } = 175f;
 
-    [Description("Allow the auto hotkey to perform clay forming. Vanilla has no auto mode.")]
+    [Description("Allow the auto hotkey to perform clay forming.")]
     [DefaultValue(true)]
     public bool ClayFormingAutoEnabled { get; set; } = true;
 
@@ -103,11 +103,11 @@ public sealed class HandworkConfigFlat
     [DefaultValue(200f)]
     public float SmithingManualIntervalMilliseconds { get; set; } = 200f;
 
-    [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: ~750 ms).")]
+    [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held.")]
     [DefaultValue(250f)]
     public float SmithingAutoIntervalMilliseconds { get; set; } = 250f;
 
-    [Description("Allow the auto hotkey to perform anvil smithing. Vanilla has no auto mode.")]
+    [Description("Allow the auto hotkey to perform anvil smithing.")]
     [DefaultValue(true)]
     public bool SmithingAutoEnabled { get; set; } = true;
 
