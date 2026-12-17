@@ -32,7 +32,7 @@ public partial class HandworkModSystem
         public AutoKind Kind;
         public int RecipeId;
         public long LastHeartbeatMs;
-        public long NextStepMs;
+        public double NextStepMs;
         public int StepIndex;
         public Task<AutoPlan>? PlanningTask;
         public AutoPlan? Plan;
@@ -100,15 +100,19 @@ public partial class HandworkModSystem
 
                 if (!s.Ready || s.Plan == null) continue;
 
-                // Allow catching up when the configured interval is shorter than one game tick
-                // (average rate stays exact), but cap bursts after lag/planning delays.
+                // Run due steps in order (the schedule accumulates fractional ms), capped per
+                // tick so tiny intervals or lag cannot burst unboundedly.
+                double intervalMs = GetAutoIntervalMs(s.Kind);
                 for (int k = 0; k < 8; k++)
                 {
                     if (!_sessions.TryGetValue(uid, out var cur) || !ReferenceEquals(cur, s)) break;
                     if (!s.Ready || s.Plan == null) break;
                     if (now < s.NextStepMs) break;
                     ExecuteAutoStep(s);
+                    s.NextStepMs += intervalMs;
                 }
+                if (_sessions.TryGetValue(uid, out var cur2) && ReferenceEquals(cur2, s) && s.Ready && now >= s.NextStepMs)
+                    s.NextStepMs = now + intervalMs;
             }
             catch (Exception e)
             {
@@ -127,21 +131,19 @@ public partial class HandworkModSystem
         return false;
     }
 
-    private void ExecuteAutoStep(AutoSession s)
-    {
-        long now = Environment.TickCount64;
-        long intervalMs = s.Kind switch
+    private static double GetAutoIntervalMs(AutoKind kind) => Math.Clamp(
+        (double)(kind switch
         {
             AutoKind.Knapping => ServerConfig.Knapping.IntervalMilliseconds,
             AutoKind.ClayForming => ServerConfig.ClayForming.IntervalMilliseconds,
             AutoKind.Smithing => ServerConfig.Smithing.IntervalMilliseconds,
-            _ => 25
-        };
-        intervalMs = Math.Clamp(intervalMs, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
-        long next = s.NextStepMs + intervalMs;
-        if (next < now - intervalMs * 2 || next > now + intervalMs) next = now + intervalMs;
-        s.NextStepMs = next;
+            _ => 25f
+        }),
+        (double)HandworkLimits.IntervalMinMs,
+        (double)HandworkLimits.IntervalMaxMs);
 
+    private void ExecuteAutoStep(AutoSession s)
+    {
         if (!IsPlayerOnline(s.Player)) { StopSession(s.PlayerUid, AutoResultStatus.Stopped, true); return; }
         if (!InReachAndAllowed(s.Player, s.Pos)) { StopSession(s.PlayerUid, AutoResultStatus.Stopped, true); return; }
         var be = ServerApi!.World.BlockAccessor.GetBlockEntity(s.Pos);
@@ -686,6 +688,7 @@ public partial class HandworkModSystem
         catch (Exception e) { Api?.Logger.Warning("[Handwork] Could not send message: {0}", e.Message); }
     }
 }
+
 
 
 

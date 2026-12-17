@@ -88,7 +88,7 @@ internal static class ManualServerPatches
         if (player == null) return true;
 
         string kind = KindByType.TryGetValue(__instance.GetType(), out var k) ? k : "other";
-        int intervalMs = kind switch
+        double intervalMs = kind switch
         {
             "knap" => HandworkModSystem.ServerConfig.Knapping.IntervalMilliseconds,
             "clay" => HandworkModSystem.ServerConfig.ClayForming.IntervalMilliseconds,
@@ -101,7 +101,7 @@ internal static class ManualServerPatches
         string key = uid + "|" + kind;
         long now = Environment.TickCount64;
         // Small tolerance for network/tick jitter; still rejects meaningful spam.
-        long minGap = (long)Math.Max(0, intervalMs * 0.80 - 10.0);
+        long minGap = (long)Math.Max(0, intervalMs * 0.80 - Math.Min(10.0, intervalMs * 0.20));
         if (LastActionMs.TryGetValue(key, out long last) && now - last < minGap)
             return false;
         LastActionMs[key] = now;
@@ -117,6 +117,7 @@ internal static class ManualServerPatches
 
     public static void ResetAll() => LastActionMs.Clear();
 }
+
 
 
 

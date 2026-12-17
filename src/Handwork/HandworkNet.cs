@@ -6,22 +6,22 @@ namespace Handwork;
 public sealed class ConfigSnapshotPacket
 {
     [ProtoMember(1)] public long Revision { get; set; }
-    [ProtoMember(2)] public int KnappingIntervalMs { get; set; }
+    [ProtoMember(2)] public float KnappingIntervalMs { get; set; }
     [ProtoMember(3)] public bool KnappingAuto { get; set; }
-    [ProtoMember(4)] public int ClayFormingIntervalMs { get; set; }
+    [ProtoMember(4)] public float ClayFormingIntervalMs { get; set; }
     [ProtoMember(5)] public bool ClayFormingAuto { get; set; }
-    [ProtoMember(6)] public int SmithingIntervalMs { get; set; }
+    [ProtoMember(6)] public float SmithingIntervalMs { get; set; }
     [ProtoMember(7)] public bool SmithingAuto { get; set; }
 }
 
 [ProtoContract]
 public sealed class ConfigChangeRequestPacket
 {
-    [ProtoMember(1)] public int KnappingIntervalMs { get; set; }
+    [ProtoMember(1)] public float KnappingIntervalMs { get; set; }
     [ProtoMember(2)] public bool KnappingAuto { get; set; }
-    [ProtoMember(3)] public int ClayFormingIntervalMs { get; set; }
+    [ProtoMember(3)] public float ClayFormingIntervalMs { get; set; }
     [ProtoMember(4)] public bool ClayFormingAuto { get; set; }
-    [ProtoMember(5)] public int SmithingIntervalMs { get; set; }
+    [ProtoMember(5)] public float SmithingIntervalMs { get; set; }
     [ProtoMember(6)] public bool SmithingAuto { get; set; }
 }
 
@@ -60,4 +60,5 @@ public sealed class AutoResultPacket
     [ProtoMember(1)] public int SessionId { get; set; }
     [ProtoMember(2)] public byte Status { get; set; }
 }
+
 

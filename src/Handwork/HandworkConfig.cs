@@ -1,20 +1,19 @@
 ﻿using System.ComponentModel;
-using System.ComponentModel.DataAnnotations;
 
 namespace Handwork;
 
 public static class HandworkLimits
 {
-    public const int IntervalMinMs = 10;
-    public const int IntervalMaxMs = 5000;
+    // Fine-grained milliseconds (fractional allowed); UI shows a plain number field for precision.
+    public const float IntervalMinMs = 0.1f;
+    public const float IntervalMaxMs = 5000f;
 }
 
 public sealed class KnappingConfig
 {
     [Description("Delay in milliseconds between knapping actions (manual repeats and auto steps).")]
-    [Range(HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs)]
-    [DefaultValue(25)]
-    public int IntervalMilliseconds { get; set; } = 25;
+    [DefaultValue(25f)]
+    public float IntervalMilliseconds { get; set; } = 25f;
 
     [Description("Allow the auto hotkey to perform knapping.")]
     [DefaultValue(false)]
@@ -24,9 +23,8 @@ public sealed class KnappingConfig
 public sealed class ClayFormingConfig
 {
     [Description("Delay in milliseconds between clay forming actions (manual repeats and auto steps).")]
-    [Range(HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs)]
-    [DefaultValue(25)]
-    public int IntervalMilliseconds { get; set; } = 25;
+    [DefaultValue(25f)]
+    public float IntervalMilliseconds { get; set; } = 25f;
 
     [Description("Allow the auto hotkey to perform clay forming.")]
     [DefaultValue(false)]
@@ -36,9 +34,8 @@ public sealed class ClayFormingConfig
 public sealed class SmithingConfig
 {
     [Description("Delay in milliseconds between anvil hammer strikes (manual repeats and auto steps).")]
-    [Range(HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs)]
-    [DefaultValue(75)]
-    public int IntervalMilliseconds { get; set; } = 75;
+    [DefaultValue(75f)]
+    public float IntervalMilliseconds { get; set; } = 75f;
 
     [Description("Allow the auto hotkey to perform anvil smithing.")]
     [DefaultValue(false)]
@@ -53,27 +50,24 @@ public sealed class SmithingConfig
 public sealed class HandworkConfigFlat
 {
     [Description("Delay in milliseconds between knapping actions (manual repeats and auto steps).")]
-    [Range(HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs)]
-    [DefaultValue(25)]
-    public int KnappingIntervalMilliseconds { get; set; } = 25;
+    [DefaultValue(25f)]
+    public float KnappingIntervalMilliseconds { get; set; } = 25f;
 
     [Description("Allow the auto hotkey to perform knapping.")]
     [DefaultValue(false)]
     public bool KnappingAutoEnabled { get; set; } = false;
 
     [Description("Delay in milliseconds between clay forming actions (manual repeats and auto steps).")]
-    [Range(HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs)]
-    [DefaultValue(25)]
-    public int ClayFormingIntervalMilliseconds { get; set; } = 25;
+    [DefaultValue(25f)]
+    public float ClayFormingIntervalMilliseconds { get; set; } = 25f;
 
     [Description("Allow the auto hotkey to perform clay forming.")]
     [DefaultValue(false)]
     public bool ClayFormingAutoEnabled { get; set; } = false;
 
     [Description("Delay in milliseconds between anvil hammer strikes (manual repeats and auto steps).")]
-    [Range(HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs)]
-    [DefaultValue(75)]
-    public int SmithingIntervalMilliseconds { get; set; } = 75;
+    [DefaultValue(75f)]
+    public float SmithingIntervalMilliseconds { get; set; } = 75f;
 
     [Description("Allow the auto hotkey to perform anvil smithing.")]
     [DefaultValue(false)]
@@ -138,19 +132,24 @@ public sealed class HandworkConfig
         if (ClayForming == null) { ClayForming = new(); changed = true; }
         if (Smithing == null) { Smithing = new(); changed = true; }
 
-        int v = Knapping.IntervalMilliseconds;
-        if (ClampMs(v, out v)) { Knapping.IntervalMilliseconds = v; changed = true; }
-        int c = ClayForming.IntervalMilliseconds;
-        if (ClampMs(c, out c)) { ClayForming.IntervalMilliseconds = c; changed = true; }
-        int s = Smithing.IntervalMilliseconds;
-        if (ClampMs(s, out s)) { Smithing.IntervalMilliseconds = s; changed = true; }
+        float v = Knapping.IntervalMilliseconds;
+        if (ClampMs(ref v, 25f)) { Knapping.IntervalMilliseconds = v; changed = true; }
+        float c = ClayForming.IntervalMilliseconds;
+        if (ClampMs(ref c, 25f)) { ClayForming.IntervalMilliseconds = c; changed = true; }
+        float s = Smithing.IntervalMilliseconds;
+        if (ClampMs(ref s, 75f)) { Smithing.IntervalMilliseconds = s; changed = true; }
         return changed;
     }
 
-    private static bool ClampMs(int value, out int clamped)
+    private static bool ClampMs(ref float value, float defaultValue)
     {
-        clamped = Math.Clamp(value, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
-        return clamped != value;
+        if (float.IsNaN(value) || float.IsInfinity(value))
+        {
+            value = defaultValue;
+            return true;
+        }
+        if (value < HandworkLimits.IntervalMinMs) { value = HandworkLimits.IntervalMinMs; return true; }
+        if (value > HandworkLimits.IntervalMaxMs) { value = HandworkLimits.IntervalMaxMs; return true; }
+        return false;
     }
 }
-
