@@ -9,7 +9,7 @@ Configurable interaction timing for Vintage Story, with hold-to-auto for knappin
 
 ## Installation
 
-Place the `Handwork-0.1.3-pre.4.zip` file in your `Mods` folder on the client and server.
+Place the `Handwork-0.1.4-pre.4.zip` file in your `Mods` folder on the client and server.
 
 ## Configuration
 
