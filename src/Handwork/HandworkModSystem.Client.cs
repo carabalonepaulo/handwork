@@ -121,7 +121,11 @@ public partial class HandworkModSystem
             string? code = animationMeta.Code;
             string? anim = animationMeta.Animation;
             if (code == null || anim == null) return true;
-            if (!code.StartsWith("hammerhit", StringComparison.OrdinalIgnoreCase) &&
+            // Anvil hammering uses the hammer item's heldTpHitAnimation ("smithingwide" / "-fp").
+            // "hammerhit" is only used when a hammer attacks an entity, kept for completeness.
+            if (!code.StartsWith("smithingwide", StringComparison.OrdinalIgnoreCase) &&
+                !anim.StartsWith("smithingwide", StringComparison.OrdinalIgnoreCase) &&
+                !code.StartsWith("hammerhit", StringComparison.OrdinalIgnoreCase) &&
                 !anim.StartsWith("hammerhit", StringComparison.OrdinalIgnoreCase))
                 return true;
 
@@ -131,10 +135,11 @@ public partial class HandworkModSystem
             if (capi!.World.BlockAccessor.GetBlockEntity(sel.Position) is not BlockEntityAnvil)
                 return true;
 
-            float interval = Math.Clamp(ClientConfig.Smithing.IntervalSeconds, 0.05f, 5f);
+            float interval = Math.Clamp(ClientConfig.Smithing.IntervalSeconds, 0.01f, 5f);
             float baseSpeed = animationMeta.AnimationSpeed;
             if (baseSpeed <= 0f) return true;
-            // hammerhit has 30 frames played at 30 fps * AnimationSpeed: duration = 1 / speed.
+            // smithingwide/hammerhit have 30 frames played at 30 fps * AnimationSpeed:
+            // duration = 1 / speed. Setting speed = 1 / interval matches the configured delay.
             float baseDuration = 1f / baseSpeed;
             if (interval < baseDuration - 0.001f)
             {
