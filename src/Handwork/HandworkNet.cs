@@ -73,6 +73,7 @@ public sealed class AutoFxPacket
     [ProtoMember(8)] public int VoxelZ { get; set; }
     [ProtoMember(9)] public int Material { get; set; }
     [ProtoMember(10)] public bool Hot { get; set; }
+    [ProtoMember(11)] public bool Stop { get; set; }
 }
 
 [ProtoContract]

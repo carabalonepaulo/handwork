@@ -9,7 +9,7 @@ Configurable interaction timing for Vintage Story, with optional hold-to-auto fo
 
 ## Installation
 
-Place the `Handwork-0.1.1.zip` file in your `Mods` folder on the client and server.
+Place the `Handwork-0.1.2.zip` file in your `Mods` folder on the client and server.
 
 ## Configuration
 
@@ -23,7 +23,7 @@ Edit `ModConfig/handwork.json`, use the in-game config screen (with ConfigKit or
 | Panning | `IntervalMilliseconds` | 4000 |
 | Chiseling | `IntervalMilliseconds` | 250 |
 
-All intervals are in milliseconds (0.1â€“5000). Panning and chiseling are manual only.
+All intervals are in milliseconds (0.1Ã¢â‚¬â€œ5000). Panning and chiseling are manual only.
 
 ## Auto mode
 
@@ -39,4 +39,5 @@ Hold `R` (rebindable) while looking at a knapping surface, clay formation, or an
 ```
 
 Example: `/handwork config set chiseling interval 100`
+
 

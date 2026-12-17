@@ -818,7 +818,32 @@ public partial class HandworkModSystem
         if (!_sessions.TryGetValue(uid, out var s)) return;
         _sessions.Remove(uid);
         try { s.Cts.Cancel(); } catch { }
+        BroadcastAutoFxStop(s);
         if (sendResult) SendAutoResult(s.Player, s.Id, status);
+    }
+
+    private void BroadcastAutoFxStop(AutoSession s)
+    {
+        if (ServerApi == null || _serverChannel == null) return;
+        var fx = new AutoFxPacket
+        {
+            Kind = s.Kind switch
+            {
+                AutoKind.Knapping => 0,
+                AutoKind.ClayForming => 1,
+                _ => 2
+            },
+            PlayerEntityId = s.Player?.Entity?.EntityId ?? 0,
+            X = s.Pos.X,
+            Y = s.Pos.Y,
+            Z = s.Pos.Z,
+            Stop = true
+        };
+        foreach (var p in ServerApi.World.AllOnlinePlayers)
+        {
+            if (p is IServerPlayer sp)
+                _serverChannel.SendPacket(fx, sp);
+        }
     }
 
     private void SendAutoResult(IServerPlayer player, int sessionId, byte status)

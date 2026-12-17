@@ -35,6 +35,7 @@ public partial class HandworkModSystem
     private bool _planSolvingNoticeShown;
     private bool _inAutoFx;
     private readonly Dictionary<string, AnimationMetaData> _autoFxAnims = new();
+    private readonly Dictionary<string, long> _autoFxExpiryMs = new();
 
     internal enum AutoSurfaceKind
     {
@@ -61,6 +62,7 @@ public partial class HandworkModSystem
         _clientConfigSynced = false;
         CancelClientAnvilPlan();
         _autoFxAnims.Clear();
+        _autoFxExpiryMs.Clear();
         _inAutoFx = false;
         SendAutoStopIfActive();
         _autoKeyWasDown = false;
@@ -90,6 +92,7 @@ public partial class HandworkModSystem
         if (capi == null) return;
 
         EnsurePlayerAnimationHook(capi);
+        CleanupExpiredAutoFx(capi);
         HandleAutoHotkey(capi);
     }
 
@@ -496,6 +499,7 @@ public partial class HandworkModSystem
         {
             _clientChannel?.SendPacket(new AutoStopPacket { SessionId = _activeAutoSessionId });
             _activeAutoSessionId = 0;
+            StopAutoFxAnimations(ClientApi?.World?.Player?.Entity as EntityPlayer);
         }
         _autoStartSent = false;
     }
@@ -510,12 +514,71 @@ public partial class HandworkModSystem
             var entity = capi.World?.GetEntityById(p.PlayerEntityId) as EntityPlayer;
             if (entity == null && localPlayer?.Entity?.EntityId == p.PlayerEntityId)
                 entity = localPlayer.Entity as EntityPlayer;
+            if (p.Stop)
+            {
+                StopAutoFxAnimations(entity);
+                return;
+            }
             bool isSelf = entity != null && ReferenceEquals(localPlayer?.Entity, entity);
             if (entity != null) PlayAutoFxAnimation(capi, entity, p, isSelf);
+            // Vanilla knapping/clay BE sounds use dual-call with the acting player, so the
+            // server call excludes the auto player (observers already hear the server sound).
+            if (isSelf && p.Kind == 0) PlayAutoKnapSound(capi, p);
+            else if (isSelf && p.Kind == 1) PlayAutoClaySound(capi, p);
             if (p.Kind == 2) PlayAutoAnvilSound(capi, p);
             SpawnAutoFxParticles(capi, p, isSelf);
         }
         catch { }
+    }
+
+    private void StopAutoFxAnimations(EntityPlayer? entity)
+    {
+        if (entity == null) return;
+        string prefix = entity.EntityId + "|";
+        var keys = new List<string>();
+        foreach (var key in _autoFxAnims.Keys)
+            if (key.StartsWith(prefix, StringComparison.Ordinal)) keys.Add(key);
+        foreach (var key in keys)
+        {
+            StopAutoFxCode(entity, key[prefix.Length..]);
+            _autoFxAnims.Remove(key);
+            _autoFxExpiryMs.Remove(key);
+        }
+    }
+
+    private static void StopAutoFxCode(EntityPlayer? entity, string code)
+    {
+        if (entity == null || string.IsNullOrEmpty(code)) return;
+        string baseCode = code.EndsWith("-fp", StringComparison.OrdinalIgnoreCase) ? code[..^3] : code;
+        try { entity.AnimManager?.StopAnimation(baseCode); } catch { }
+    }
+
+    private void CleanupExpiredAutoFx(ICoreClientAPI capi)
+    {
+        if (_autoFxAnims.Count == 0) return;
+        long now = Environment.TickCount64;
+        List<string>? expired = null;
+        foreach (var kv in _autoFxExpiryMs)
+        {
+            if (kv.Value <= now)
+                (expired ??= new List<string>()).Add(kv.Key);
+        }
+        if (expired == null) return;
+        foreach (var key in expired)
+        {
+            try
+            {
+                int sep = key.IndexOf('|');
+                if (sep > 0 && int.TryParse(key[..sep], out int entityId))
+                {
+                    var entity = capi.World?.GetEntityById(entityId) as EntityPlayer;
+                    StopAutoFxCode(entity, key[(sep + 1)..]);
+                }
+            }
+            catch { }
+            _autoFxAnims.Remove(key);
+            _autoFxExpiryMs.Remove(key);
+        }
     }
 
     private void PlayAutoFxAnimation(ICoreClientAPI capi, EntityPlayer entity, AutoFxPacket p, bool isSelf)
@@ -544,6 +607,8 @@ public partial class HandworkModSystem
             _autoFxAnims[key] = meta;
         }
         meta.AnimationSpeed = speed;
+        // Safety net: stop the cosmetic loop if a stop packet is lost (e.g. disconnect).
+        _autoFxExpiryMs[key] = Environment.TickCount64 + Math.Max(2000L, (long)Math.Ceiling(interval * 2.0) + 500);
 
         var mgr = entity.AnimManager;
         if (mgr == null) return;
@@ -558,6 +623,29 @@ public partial class HandworkModSystem
         {
             _inAutoFx = prev;
         }
+    }
+
+    private static void PlayAutoKnapSound(ICoreClientAPI capi, AutoFxPacket p)
+    {
+        try
+        {
+            double bx = p.X + (p.VoxelX + 0.5) / 16.0;
+            double bz = p.Z + (p.VoxelZ + 0.5) / 16.0;
+            int variant = capi.World.Rand.Next(2) > 0 ? 1 : 2;
+            capi.World.PlaySoundAt(new AssetLocation("sounds/player/knap" + variant),
+                bx, p.Y + 0.1, bz, null, true, 12f, 1f);
+        }
+        catch { }
+    }
+
+    private static void PlayAutoClaySound(ICoreClientAPI capi, AutoFxPacket p)
+    {
+        try
+        {
+            capi.World.PlaySoundAt(new AssetLocation("sounds/player/clayform.ogg"),
+                p.X + 0.5, p.Y + 0.5, p.Z + 0.5, null, true, 8f, 1f);
+        }
+        catch { }
     }
 
     private static void PlayAutoAnvilSound(ICoreClientAPI capi, AutoFxPacket p)
@@ -647,6 +735,7 @@ public partial class HandworkModSystem
             _autoWaitingRelease = true;
             _autoTargetPos = null;
             _autoTargetKind = AutoSurfaceKind.None;
+            StopAutoFxAnimations(ClientApi?.World?.Player?.Entity as EntityPlayer);
         }
     }
 }
