@@ -1,4 +1,4 @@
-using Xunit.Abstractions;
+﻿using Xunit.Abstractions;
 
 namespace Handwork.Solver.Tests;
 
@@ -151,9 +151,9 @@ public class SolverRecipeTests
                     continue;
                 }
 
-                var sim = AnvilRules.FromIngots(min.Value);
-                foreach (var step in solvedResult!.Plan) AnvilRules.Apply(sim, step);
-                if (!AnvilRules.MatchesRecipe(sim, target)) failures.Add($"{name}: replay mismatch");
+                var startState = AnvilRules.FromIngots(min.Value);
+                if (!AnvilPlanValidator.Validate(startState, target, solvedResult!.Plan, out var validationError))
+                    failures.Add($"{name}: plan validator rejected solved plan: {validationError}");
 
                 results.Add($"{name}: target={targetCount} lower={lower} min={min} steps={solvedResult.Plan.Count} time={sw.ElapsedMilliseconds}ms");
             }
@@ -284,3 +284,4 @@ public class SolverRecipeTests
         }
     }
 }
+

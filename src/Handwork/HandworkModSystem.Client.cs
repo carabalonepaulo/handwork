@@ -1,4 +1,5 @@
 ﻿using HarmonyLib;
+using Handwork.Solver;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
@@ -25,6 +26,14 @@ public partial class HandworkModSystem
     private BlockPos? _autoTargetPos;
     private AutoSurfaceKind _autoTargetKind;
 
+    // Client-side anvil solver task (server validates the resulting plan before executing).
+    private Task<AnvilSolveResult>? _clientAnvilSolve;
+    private CancellationTokenSource? _clientAnvilCts;
+    private int _planRecipeId;
+    private ulong _planStartHash;
+    private long _planStartedAtMs;
+    private bool _planSolvingNoticeShown;
+
     internal enum AutoSurfaceKind
     {
         None,
@@ -48,6 +57,7 @@ public partial class HandworkModSystem
     private void OnClientLeaveWorld()
     {
         _clientConfigSynced = false;
+        CancelClientAnvilPlan();
         SendAutoStopIfActive();
         _autoKeyWasDown = false;
         _autoWaitingRelease = false;
@@ -169,6 +179,7 @@ public partial class HandworkModSystem
         {
             if (_autoKeyWasDown)
             {
+                CancelClientAnvilPlan();
                 SendAutoStopIfActive();
                 _autoStartSent = false;
                 _autoWaitingRelease = false;
@@ -189,6 +200,12 @@ public partial class HandworkModSystem
         }
 
         if (_autoWaitingRelease) return;
+
+        if (_clientAnvilSolve != null)
+        {
+            HandleClientAnvilPlanning(capi, now);
+            return;
+        }
 
         if (_activeAutoSessionId > 0)
         {
@@ -224,7 +241,7 @@ public partial class HandworkModSystem
         var player = capi.World?.Player;
         if (player == null) return;
 
-        AutoSurfaceKind kind = DetectEligibleSurface(capi, out var pos, out _);
+        AutoSurfaceKind kind = DetectEligibleSurface(capi, out var pos, out var beOut);
         if (kind == AutoSurfaceKind.None || pos == null) return;
 
         var cfg = ClientConfig;
@@ -239,15 +256,157 @@ public partial class HandworkModSystem
 
         _autoTargetPos = pos.Copy();
         _autoTargetKind = kind;
+        _autoStartSent = false;
+        _activeAutoSessionId = 0;
+
+        if (kind == AutoSurfaceKind.Smithing)
+        {
+            if (beOut is not BlockEntityAnvil anvil || anvil.SelectedRecipe == null || anvil.WorkItemStack == null)
+                return;
+            var recipes = anvil.recipeVoxels;
+            if (recipes == null) return;
+
+            var snapshot = AnvilState.FromArray(anvil.Voxels);
+            var target = (bool[,,])recipes.Clone();
+            CancelClientAnvilPlan();
+            _planRecipeId = anvil.SelectedRecipe.RecipeId;
+            _planStartHash = snapshot.Hash();
+            _planStartedAtMs = Environment.TickCount64;
+            _planSolvingNoticeShown = false;
+            var cts = new CancellationTokenSource();
+            _clientAnvilCts = cts;
+            var token = cts.Token;
+            _clientAnvilSolve = Task.Run(() => AnvilSolver.Solve(snapshot, target, new AnvilSolverOptions
+            {
+                MacroBeamWidth = 16,
+                TimeBudgetMs = 2500
+            }, token), token);
+            return;
+        }
+
         _autoStartSent = true;
         _autoStartSentAtMs = Environment.TickCount64;
-        _activeAutoSessionId = 0;
         _clientChannel?.SendPacket(new AutoStartPacket
         {
             X = pos.X,
             Y = pos.Y,
             Z = pos.Z,
             HotbarSlot = 0
+        });
+    }
+
+    private void CancelClientAnvilPlan()
+    {
+        try { _clientAnvilCts?.Cancel(); } catch { }
+        _clientAnvilCts = null;
+        _clientAnvilSolve = null;
+        _planRecipeId = 0;
+        _planStartHash = 0;
+        _planStartedAtMs = 0;
+        _planSolvingNoticeShown = false;
+    }
+
+    private void HandleClientAnvilPlanning(ICoreClientAPI capi, long now)
+    {
+        var task = _clientAnvilSolve;
+        if (task == null) return;
+
+        var sel = capi.World?.Player?.CurrentBlockSelection;
+        if (sel?.Position == null || _autoTargetPos == null ||
+            !sel.Position.Equals(_autoTargetPos) ||
+            _autoTargetKind != AutoSurfaceKind.Smithing ||
+            DetectEligibleSurface(capi, out _, out _) != AutoSurfaceKind.Smithing)
+        {
+            CancelClientAnvilPlan();
+            _autoWaitingRelease = true;
+            _autoTargetPos = null;
+            _autoTargetKind = AutoSurfaceKind.None;
+            return;
+        }
+
+        if (!_planSolvingNoticeShown && now - _planStartedAtMs >= 300)
+        {
+            _planSolvingNoticeShown = true;
+            try { capi.ShowChatMessage("Handwork: solving recipe..."); } catch { }
+        }
+
+        if (!task.IsCompleted) return;
+
+        AnvilSolveResult? result = null;
+        if (task.IsCanceled)
+        {
+            CancelClientAnvilPlan();
+            _autoWaitingRelease = true;
+            _autoTargetPos = null;
+            _autoTargetKind = AutoSurfaceKind.None;
+            return;
+        }
+        try
+        {
+            result = task.Result;
+        }
+        catch (Exception e)
+        {
+            capi.Logger.Warning("[Handwork] Client anvil solver failed: {0}", e.GetBaseException().Message);
+        }
+
+        int recipeId = _planRecipeId;
+        ulong startHash = _planStartHash;
+        var pos = _autoTargetPos!;
+        CancelClientAnvilPlan();
+
+        if (result == null || !result.Solved || result.Plan.Count == 0)
+        {
+            if (result != null && result.Info.MetalShort > 0)
+            {
+                int additional = Math.Max(1, (int)Math.Ceiling(result.Info.MetalShort / 42.0));
+                int total = Math.Max(additional, (int)Math.Ceiling(result.Info.TargetCount / 42.0));
+                try { capi.ShowChatMessage($"Handwork: needs {additional} more ingot{(additional == 1 ? "" : "s")} ({total} total)."); } catch { }
+            }
+            else
+            {
+                try { capi.ShowChatMessage("Handwork: could not find a forge plan."); } catch { }
+            }
+            _autoWaitingRelease = true;
+            _autoTargetPos = null;
+            _autoTargetKind = AutoSurfaceKind.None;
+            return;
+        }
+
+        if (result.Plan.Count > AnvilPlanValidator.MaxAutoPlanSteps)
+        {
+            try { capi.ShowChatMessage("Handwork: could not find a forge plan."); } catch { }
+            _autoWaitingRelease = true;
+            _autoTargetPos = null;
+            _autoTargetKind = AutoSurfaceKind.None;
+            return;
+        }
+
+        var plan = new List<AnvilPlanStepPacket>(result.Plan.Count);
+        foreach (var step in result.Plan)
+        {
+            plan.Add(new AnvilPlanStepPacket
+            {
+                Kind = (int)step.Kind,
+                X = step.Voxel.X,
+                Y = step.Voxel.Y,
+                Z = step.Voxel.Z,
+                Face = (int)step.Face
+            });
+        }
+
+        _autoStartSent = true;
+        _autoStartSentAtMs = now;
+        _clientChannel?.SendPacket(new AutoStartPacket
+        {
+            X = pos.X,
+            Y = pos.Y,
+            Z = pos.Z,
+            HotbarSlot = 0,
+            RecipeId = recipeId,
+            StartStateHash = startHash,
+            HasAnvilPlan = true,
+            AnvilPlan = plan
         });
     }
 
@@ -316,15 +475,25 @@ public partial class HandworkModSystem
         long now = Environment.TickCount64;
         if (packet.Status == AutoResultStatus.Started)
         {
+            CancelClientAnvilPlan();
             _activeAutoSessionId = packet.SessionId;
             _autoStartSent = false;
             _lastAutoHeartbeatMs = now;
+            // Release happened before the server confirmed the session: stop it immediately.
+            if (ClientApi?.Input.IsHotKeyPressed(AutoHotkeyCode) != true)
+            {
+                SendAutoStopIfActive();
+                _autoWaitingRelease = true;
+                _autoTargetPos = null;
+                _autoTargetKind = AutoSurfaceKind.None;
+            }
             return;
         }
 
         // Finished, Stopped, Rejected: do not restart until the hotkey is released.
         if (packet.SessionId == _activeAutoSessionId || _autoStartSent || packet.Status == AutoResultStatus.Rejected)
         {
+            CancelClientAnvilPlan();
             _activeAutoSessionId = 0;
             _autoStartSent = false;
             _autoWaitingRelease = true;

@@ -323,6 +323,7 @@ public partial class HandworkModSystem
         ItemSlot slot = s.Player.InventoryManager.ActiveHotbarSlot;
         if (slot?.Itemstack == null || slot.Itemstack.Collectible is not ItemHammer)
         {
+            SendLocalMessage(s.Player, "Handwork: the hammer is missing or broke.");
             StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
             return;
         }
@@ -504,6 +505,12 @@ public partial class HandworkModSystem
             return;
         }
 
+        if (be is BlockEntityAnvil anvil)
+        {
+            StartAnvilAutoFromClientPlan(player, uid, pos, anvil, stack, packet);
+            return;
+        }
+
         AutoKind kind;
         int recipeId;
         bool autoEnabled;
@@ -545,20 +552,6 @@ public partial class HandworkModSystem
             var target = CopyClay(cf.SelectedRecipe.Voxels);
             snapshot = new ClayPlanInput(cur, target);
         }
-        else if (be is BlockEntityAnvil anvil)
-        {
-            if (anvil.WorkItemStack == null || anvil.SelectedRecipe == null || !anvil.CanWorkCurrent)
-            {
-                SendAutoResult(player, 0, AutoResultStatus.Rejected);
-                return;
-            }
-            if (stack.Collectible is not ItemHammer) { SendAutoResult(player, 0, AutoResultStatus.Rejected); return; }
-            kind = AutoKind.Smithing;
-            autoEnabled = ServerConfig.Smithing.AutoEnabled;
-            recipeId = anvil.SelectedRecipe.RecipeId;
-            var targetVoxels = anvil.recipeVoxels;
-            snapshot = new AnvilPlanInput(AnvilState.FromArray(anvil.Voxels), (bool[,,])targetVoxels.Clone());
-        }
         else
         {
             SendAutoResult(player, 0, AutoResultStatus.Rejected);
@@ -571,6 +564,7 @@ public partial class HandworkModSystem
             return;
         }
 
+        long now = Environment.TickCount64;
         var s = new AutoSession
         {
             Id = _nextSessionId++,
@@ -579,11 +573,10 @@ public partial class HandworkModSystem
             Pos = pos,
             Kind = kind,
             RecipeId = recipeId,
-            LastHeartbeatMs = Environment.TickCount64,
-            NextStepMs = Environment.TickCount64
+            LastHeartbeatMs = now,
+            NextStepMs = now
         };
 
-        // Store expected state snapshots on the main thread.
         switch (snapshot)
         {
             case KnapPlanInput k:
@@ -602,46 +595,104 @@ public partial class HandworkModSystem
                     return new AutoPlan { Kind = AutoKind.ClayForming, Clay = steps, RecipeId = recipeId };
                 });
                 break;
-            case AnvilPlanInput a:
-                s.ExpectedAnvil = a.Current.Clone();
-                s.PlanningTask = Task.Run(() =>
-                {
-                    var result = AnvilSolver.Solve(a.Current, a.Target, new AnvilSolverOptions
-                    {
-                        MacroBeamWidth = 16,
-                        TimeBudgetMs = 2500
-                    });
-                    if (result.Solved)
-                        return new AutoPlan { Kind = AutoKind.Smithing, Anvil = result.Plan, RecipeId = recipeId };
-                    if (result.Info.MetalShort > 0)
-                    {
-                        int shortCount = result.Info.MetalShort;
-                        int additional = Math.Max(1, (int)Math.Ceiling(shortCount / 42.0));
-                        int total = Math.Max(additional, (int)Math.Ceiling(result.Info.TargetCount / 42.0));
-                        return new AutoPlan
-                        {
-                            Kind = AutoKind.Smithing,
-                            RecipeId = recipeId,
-                            ErrorMessage = $"Handwork: needs {additional} more ingot{(additional == 1 ? "" : "s")} ({total} total)."
-                        };
-                    }
-                    return new AutoPlan
-                    {
-                        Kind = AutoKind.Smithing,
-                        RecipeId = recipeId,
-                        ErrorMessage = "Handwork: could not find a forge plan."
-                    };
-                });
-                break;
         }
 
         _sessions[uid] = s;
         SendAutoResult(player, s.Id, AutoResultStatus.Started);
     }
 
+    private void StartAnvilAutoFromClientPlan(IServerPlayer player, string uid, BlockPos pos, BlockEntityAnvil anvil, ItemStack stack, AutoStartPacket packet)
+    {
+        if (anvil.WorkItemStack == null || anvil.SelectedRecipe == null || !anvil.CanWorkCurrent)
+        {
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+        if (stack.Collectible is not ItemHammer)
+        {
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+        if (!ServerConfig.Smithing.AutoEnabled)
+        {
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+
+        int recipeId = anvil.SelectedRecipe.RecipeId;
+        if (!packet.HasAnvilPlan || packet.AnvilPlan == null || packet.AnvilPlan.Count == 0 ||
+            packet.AnvilPlan.Count > AnvilPlanValidator.MaxAutoPlanSteps ||
+            packet.RecipeId != recipeId)
+        {
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+
+        var currentState = AnvilState.FromArray(anvil.Voxels);
+        if (packet.StartStateHash != currentState.Hash())
+        {
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+
+        var target = anvil.recipeVoxels;
+        if (target == null)
+        {
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+
+        var steps = new List<AnvilStep>(packet.AnvilPlan.Count);
+        foreach (var dto in packet.AnvilPlan)
+        {
+            if (dto == null) { SendAutoResult(player, 0, AutoResultStatus.Rejected); return; }
+            if (dto.Kind != (int)AnvilActionKind.Hit &&
+                dto.Kind != (int)AnvilActionKind.Upset &&
+                dto.Kind != (int)AnvilActionKind.Split)
+            {
+                SendAutoResult(player, 0, AutoResultStatus.Rejected);
+                return;
+            }
+            if (dto.X < 0 || dto.X >= AnvilState.SizeX ||
+                dto.Y < 0 || dto.Y >= AnvilState.SizeY ||
+                dto.Z < 0 || dto.Z >= AnvilState.SizeZ ||
+                dto.Face < 0 || dto.Face > 3)
+            {
+                SendAutoResult(player, 0, AutoResultStatus.Rejected);
+                return;
+            }
+            steps.Add(new AnvilStep((AnvilActionKind)dto.Kind, new Cell3(dto.X, dto.Y, dto.Z), (Direction)dto.Face));
+        }
+
+        if (!AnvilPlanValidator.Validate(currentState, target, steps, out var error))
+        {
+            Api?.Logger.Debug("[Handwork] Rejected client anvil plan: " + (error ?? "invalid"));
+            SendAutoResult(player, 0, AutoResultStatus.Rejected);
+            return;
+        }
+
+        long now = Environment.TickCount64;
+        var s = new AutoSession
+        {
+            Id = _nextSessionId++,
+            PlayerUid = uid,
+            Player = player,
+            Pos = pos,
+            Kind = AutoKind.Smithing,
+            RecipeId = recipeId,
+            LastHeartbeatMs = now,
+            NextStepMs = now,
+            Ready = true,
+            Plan = new AutoPlan { Kind = AutoKind.Smithing, Anvil = steps, RecipeId = recipeId },
+            ExpectedAnvil = currentState.Clone()
+        };
+        _sessions[uid] = s;
+        SendAutoResult(player, s.Id, AutoResultStatus.Started);
+    }
+
     private sealed record KnapPlanInput(bool[,] Current, bool[,] Target);
     private sealed record ClayPlanInput(bool[,,] Current, bool[,,] Target);
-    private sealed record AnvilPlanInput(AnvilState Current, bool[,,] Target);
+
 
     private void OnAutoStopPacket(IServerPlayer player, AutoStopPacket packet)
     {
@@ -688,6 +739,7 @@ public partial class HandworkModSystem
         catch (Exception e) { Api?.Logger.Warning("[Handwork] Could not send message: {0}", e.Message); }
     }
 }
+
 
 
 

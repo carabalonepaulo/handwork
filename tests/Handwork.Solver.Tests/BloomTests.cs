@@ -52,13 +52,15 @@ public class BloomTests
                 TimeBudgetMs = 2500
             });
             sw.Stop();
-            var sim = bloom.Clone();
-            foreach (var step in res.Plan) AnvilRules.Apply(sim, step);
-            if (!res.Solved || !AnvilRules.MatchesRecipe(sim, target))
-                failures.Add($"seed {seed}: metal={metal} slag={slag} solved={res.Solved} match={AnvilRules.MatchesRecipe(sim, target)} missing={res.Info.MissingAfter} extra={res.Info.ExtraAfter} steps={res.Plan.Count} time={sw.ElapsedMilliseconds}ms");
+            string? validationError = null;
+            bool valid = res.Solved && AnvilPlanValidator.Validate(bloom.Clone(), target, res.Plan, out validationError);
+            if (!res.Solved || !valid)
+                failures.Add($"seed {seed}: metal={metal} slag={slag} solved={res.Solved} valid={valid} err={validationError} missing={res.Info.MissingAfter} extra={res.Info.ExtraAfter} steps={res.Plan.Count} time={sw.ElapsedMilliseconds}ms");
             else if (sw.ElapsedMilliseconds > 1000)
                 failures.Add($"seed {seed}: slow {sw.ElapsedMilliseconds}ms steps={res.Plan.Count} slag={slag}");
         }
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 }
+
+
