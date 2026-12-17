@@ -30,7 +30,8 @@ public sealed class AnvilSolverOptions
     public bool BeamFirst { get; init; } = false;
     public bool EnableBeamFallback { get; init; } = true;
     public bool EnableAddIngot { get; init; } = true;
-    public int MaxIngotAdds { get; init; } = 3;
+    public int MaxIngotAdds { get; init; } = 8;
+    public int MaxSourceTries { get; init; } = 24;
     public Action<string>? Trace { get; init; }
 }
 
@@ -196,6 +197,206 @@ public static class AnvilSolver
     }
 
     private static bool MacroSolve(AnvilState state, bool[,,] target, int targetCount, List<AnvilStep> plan,
+        AnvilSolverOptions opt, Stopwatch sw, CancellationToken ct)
+    {
+        var backup = state.Clone();
+        int planStart = plan.Count;
+        if (TryLayeredGreedy(state, target, targetCount, plan, opt, sw, ct))
+        {
+            opt.Trace?.Invoke("macro: layered greedy solved");
+            return true;
+        }
+        opt.Trace?.Invoke("macro: layered greedy failed, falling back to legacy");
+
+        CopyState(backup, state);
+        if (plan.Count > planStart)
+            plan.RemoveRange(planStart, plan.Count - planStart);
+        return MacroSolveLegacy(state, target, targetCount, plan, opt, sw, ct);
+    }
+
+    private static bool HasTargetAtLayer(bool[,,] target, int layer)
+    {
+        for (int x = 0; x < AnvilState.SizeX; x++)
+        for (int z = 0; z < AnvilState.SizeZ; z++)
+            if (target[x, layer, z]) return true;
+        return false;
+    }
+
+    private static int LayerOrderDistance(Cell3 p)
+    {
+        // Center of the vanilla ingot footprint is (7, *, 7). Fill bottom layers
+        // from the footprint outwards so each ring can be reached by dropping/sliding.
+        int dx = p.X - 7;
+        int dz = p.Z - 7;
+        return dx * dx + dz * dz;
+    }
+
+    /// <summary>
+    /// Bottom-up constructive solver: complete layer y=0, then y=1, ... Higher-layer metal
+    /// (including fresh ingots stacked in the footprint) is treated as movable raw material,
+    /// not as fixed target voxels. Footprint target cells are only protected once their layer
+    /// is being built. Adds an ingot (one per step) whenever holes remain and no existing
+    /// metal can be routed to them.
+    /// </summary>
+    private static bool TryLayeredGreedy(AnvilState state, bool[,,] target, int targetCount,
+        List<AnvilStep> plan, AnvilSolverOptions opt, Stopwatch sw, CancellationToken ct)
+    {
+        for (int layer = 0; layer < AnvilState.SizeY; layer++)
+        {
+            if (!HasTargetAtLayer(target, layer)) continue;
+
+            var holes = new List<Cell3>();
+            while (true)
+            {
+                if (ct.IsCancellationRequested) return false;
+                if (sw.ElapsedMilliseconds > Math.Min(opt.TimeBudgetMs, 1200)) return false;
+
+                holes.Clear();
+                for (int x = 0; x < AnvilState.SizeX; x++)
+                for (int z = 0; z < AnvilState.SizeZ; z++)
+                {
+                    if (target[x, layer, z] && state.Get(x, layer, z) != AnvilState.Metal)
+                        holes.Add(new Cell3(x, layer, z));
+                }
+                if (holes.Count == 0) break;
+
+                holes.Sort((a, b) =>
+                {
+                    int c = LayerOrderDistance(a).CompareTo(LayerOrderDistance(b));
+                    if (c != 0) return c;
+                    c = a.X.CompareTo(b.X);
+                    return c != 0 ? c : a.Z.CompareTo(b.Z);
+                });
+
+                bool filled = false;
+                foreach (var hole in holes)
+                {
+                    if (ct.IsCancellationRequested) return false;
+                    if (sw.ElapsedMilliseconds > Math.Min(opt.TimeBudgetMs, 1200)) return false;
+                    // A voxel cannot be moved into a cell with no support below it
+                    // (upset slides/climbs need metal below and drops only move down).
+                    if (hole.Y > 0 && state.Get(hole.X, hole.Y - 1, hole.Z) != AnvilState.Metal)
+                        continue;
+                    if (TryRouteUnprotectedSourceToHole(state, target, hole, layer, opt, plan, ct))
+                    {
+                        filled = true;
+                        break;
+                    }
+                }
+                if (filled) continue;
+
+                // Floating target voxels (no target below) cannot receive metal directly;
+                // stage a temporary support from surplus metal and retry the layer.
+                if (TryStageSupport(state, target, opt, plan, ct))
+                    continue;
+
+                // Sparse/isolated holes may only be reachable after placing a temporary
+                // stepping-stone voxel next to them (e.g. arrowhead tips at the ground).
+                if (TryStageRouteCell(state, target, layer, holes, opt, plan, ct))
+                    continue;
+
+                // Still stuck: add one ingot if the footprint has room.
+                if (!TryAddIngotStep(state, targetCount, plan, opt))
+                {
+                    opt.Trace?.Invoke($"layered: stuck layer={layer} holes={holes.Count} metal={state.CountMetal()} steps={plan.Count} adds={plan.Count(s => s.Kind == AnvilActionKind.AddIngot)}");
+                    return false;
+                }
+                opt.Trace?.Invoke($"layered: add ingot at layer={layer} holes={holes.Count} metal={state.CountMetal()} adds={plan.Count(s => s.Kind == AnvilActionKind.AddIngot)}");
+            }
+        }
+
+        // Trim surplus metal once every target voxel is in place.
+        while (!AnvilRules.MatchesRecipe(state, target))
+        {
+            if (ct.IsCancellationRequested) return false;
+            if (sw.ElapsedMilliseconds > Math.Min(opt.TimeBudgetMs, 1200)) return false;
+            if (AnvilRules.CountMissing(state, target) != 0) return false;
+            if (!TrimOne(state, target, targetCount, plan)) return false;
+            if (plan.Count >= opt.MaxSteps) return AnvilRules.MatchesRecipe(state, target);
+        }
+        return true;
+    }
+
+    private static bool TryAddIngotStep(AnvilState state, int targetCount, List<AnvilStep> plan, AnvilSolverOptions opt)
+    {
+        if (!opt.EnableAddIngot) return false;
+        if (state.CountMetal() >= targetCount) return false;
+        int addsUsed = 0;
+        foreach (var st in plan) if (st.Kind == AnvilActionKind.AddIngot) addsUsed++;
+        if (addsUsed >= opt.MaxIngotAdds) return false;
+
+        var before = state.Clone();
+        int added = AnvilRules.AddVoxelsFromIngot(state);
+        if (added <= 0 || state.CountMetal() > targetCount + 84)
+        {
+            CopyState(before, state);
+            return false;
+        }
+        plan.Add(AnvilStep.AddIngot());
+        return true;
+    }
+
+    private static bool TryStageRouteCell(AnvilState state, bool[,,] target, int layer, List<Cell3> holes,
+        AnvilSolverOptions opt, List<AnvilStep> plan, CancellationToken ct)
+    {
+        foreach (var hole in holes)
+        {
+            foreach (var dir in Horizontals)
+            {
+                var (dx, dz) = Directions.Delta(dir);
+                int sx = hole.X + dx;
+                int sz = hole.Z + dz;
+                if (sx < 0 || sx >= AnvilState.SizeX || sz < 0 || sz >= AnvilState.SizeZ) continue;
+                if (target[sx, hole.Y, sz]) continue; // another target hole, not a scaffold
+                if (state.Get(sx, hole.Y, sz) != AnvilState.Empty) continue;
+                var scaffold = new Cell3(sx, hole.Y, sz);
+                if (TryRouteUnprotectedSourceToHole(state, target, scaffold, layer, opt, plan, ct))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool TryRouteUnprotectedSourceToHole(AnvilState state, bool[,,] target, Cell3 hole, int layer,
+        AnvilSolverOptions opt, List<AnvilStep> plan, CancellationToken ct)
+    {
+        var candidates = new List<(Cell3 pos, int distance)>();
+        for (int x = 0; x < AnvilState.SizeX; x++)
+        for (int y = 0; y < AnvilState.SizeY; y++)
+        for (int z = 0; z < AnvilState.SizeZ; z++)
+        {
+            if (state.Get(x, y, z) != AnvilState.Metal) continue;
+            // Completed lower layers and target cells of the current layer are fixed.
+            // Target metal in higher layers is raw material and may be spread first.
+            if (target[x, y, z] && y <= layer) continue;
+            // Only a voxel with empty space above it can be moved by an upset.
+            if (y < AnvilState.SizeY - 1 && state.Get(x, y + 1, z) != AnvilState.Empty) continue;
+            int d = Math.Abs(x - hole.X) + Math.Abs(y - hole.Y) + Math.Abs(z - hole.Z);
+            candidates.Add((new Cell3(x, y, z), d));
+        }
+        if (candidates.Count == 0) return false;
+
+        candidates.Sort((a, b) => a.distance.CompareTo(b.distance));
+        var holeSet = new HashSet<Cell3> { hole };
+        int tried = 0;
+        foreach (var (source, _) in candidates)
+        {
+            if (ct.IsCancellationRequested) return false;
+            if (++tried > Math.Max(1, opt.MaxSourceTries)) break;
+            var route = RouteVoxel(state, source, holeSet, opt.MaxTransferBfsNodes, ct);
+            if (route == null || route.Count == 0) continue;
+            foreach (var step in route)
+            {
+                AnvilRules.Apply(state, step);
+                plan.Add(step);
+                if (plan.Count >= opt.MaxSteps) return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static bool MacroSolveLegacy(AnvilState state, bool[,,] target, int targetCount, List<AnvilStep> plan,
         AnvilSolverOptions opt, Stopwatch sw, CancellationToken ct)
     {
         for (int round = 0; round < opt.MaxMacroRounds && plan.Count < opt.MaxSteps; round++)
@@ -1149,7 +1350,7 @@ public static class AnvilSolver
     /// <summary>
     /// Minimal ingots for a fresh anvil and target shape, by trying ceil(target/42), +1, ...
     /// Only fresh ingot stacks up to 3 ingots fit the footprint (126 voxels); returns null if
-    /// the target cannot be forged from a fresh stack.
+    /// the target cannot be forged from a fresh stack without adding ingots mid-plan.
     /// </summary>
     public static int? ComputeMinIngots(bool[,,] target, AnvilSolverOptions? options = null, CancellationToken ct = default)
     {
@@ -1161,7 +1362,7 @@ public static class AnvilSolver
             if (ct.IsCancellationRequested) return null;
             var ingots = AnvilRules.FromIngots(n);
             var res = Solve(ingots, target, options, ct);
-            if (res.Solved) return n;
+            if (res.Solved && res.Plan.All(s => s.Kind != AnvilActionKind.AddIngot)) return n;
         }
         return null;
     }

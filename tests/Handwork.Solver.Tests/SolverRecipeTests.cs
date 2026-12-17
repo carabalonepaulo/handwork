@@ -160,17 +160,58 @@ public class SolverRecipeTests
     }
 
     [Fact]
-    public void Anvil_StagedFiveIngotRecipes_Solve()
+    public void Anvil_StagedFiveIngotRecipes_BottomUpWithFullIngotAdds()
     {
+        // Bottom-up solver: fresh ingots are raw material (not fixed target voxels).
+        // Starting with 1, 2 or 3 fresh ingots must still reach 5 ingots total with full
+        // 42-voxel AddIngot steps (no wasted ingots) for the 196/210-voxel recipes.
         foreach (var file in new[] { "anvilbase", "anviltop" })
         {
             string path = TestRecipes.Files("smithing").First(f => f.Name == file).File;
             var target = TestRecipes.LoadTargets(path, 6, true)[0].Target;
-            var start = AnvilRules.FromIngots(3);
-            var res = AnvilSolver.Solve(start, target, new AnvilSolverOptions { MacroBeamWidth = 16, TimeBudgetMs = 12000 });
-            Assert.True(res.Solved, $"{file}: not solved miss={res.Info.MissingAfter} extra={res.Info.ExtraAfter}");
-            Assert.True(res.Plan.Count(s => s.Kind == AnvilActionKind.AddIngot) >= 2, $"{file}: expected staged AddIngot steps");
-            Assert.True(AnvilPlanValidator.Validate(start, target, res.Plan, out var error), $"{file}: {error}");
+            for (int startIngots = 1; startIngots <= 3; startIngots++)
+            {
+                var start = AnvilRules.FromIngots(startIngots);
+                var res = AnvilSolver.Solve(start, target, new AnvilSolverOptions { MacroBeamWidth = 16, TimeBudgetMs = 12000 });
+                Assert.True(res.Solved, $"{file} start={startIngots}: not solved miss={res.Info.MissingAfter} extra={res.Info.ExtraAfter}");
+                Assert.Equal(5 - startIngots, res.Plan.Count(s => s.Kind == AnvilActionKind.AddIngot));
+                Assert.True(AnvilPlanValidator.Validate(start, target, res.Plan, out var error), $"{file} start={startIngots}: {error}");
+
+                var sim = start.Clone();
+                int totalIngots = startIngots;
+                foreach (var step in res.Plan)
+                {
+                    int before = sim.CountMetal();
+                    AnvilRules.Apply(sim, step);
+                    if (step.Kind == AnvilActionKind.AddIngot)
+                    {
+                        Assert.Equal(42, sim.CountMetal() - before);
+                        totalIngots++;
+                    }
+                }
+                Assert.Equal(5, totalIngots);
+                Assert.True(AnvilRules.MatchesRecipe(sim, target), $"{file} start={startIngots}: replay mismatch");
+            }
+        }
+    }
+
+    [Fact]
+    public void Anvil_IsolatedArrowheads_UseSteppingStoneStagingWithoutExtraIngots()
+    {
+        string file = TestRecipes.Files("smithing").First(f => f.Name == "9arrowhead").File;
+        var target = TestRecipes.LoadTargets(file, 6, true)[0].Target;
+        Assert.Equal(27, AnvilRules.CountTarget(target));
+        var traces = new List<string>();
+        for (int startIngots = 1; startIngots <= 3; startIngots++)
+        {
+            traces.Clear();
+            var start = AnvilRules.FromIngots(startIngots);
+            var res = AnvilSolver.Solve(start, target,
+                new AnvilSolverOptions { Trace = s => { if (s.StartsWith("macro:")) traces.Add(s); } });
+            Assert.True(res.Solved, $"start={startIngots}: not solved miss={res.Info.MissingAfter} extra={res.Info.ExtraAfter}");
+            Assert.DoesNotContain(res.Plan, s => s.Kind == AnvilActionKind.AddIngot);
+            Assert.True(AnvilPlanValidator.Validate(start, target, res.Plan, out var error), $"start={startIngots}: {error}");
+            Assert.Contains(traces, t => t.Contains("layered greedy solved"));
         }
     }
 
