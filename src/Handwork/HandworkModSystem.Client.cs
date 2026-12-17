@@ -1,4 +1,4 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using Handwork.Solver;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
@@ -284,7 +284,7 @@ public partial class HandworkModSystem
             _clientAnvilSolve = Task.Run(() => AnvilSolver.Solve(snapshot, target, new AnvilSolverOptions
             {
                 MacroBeamWidth = 16,
-                TimeBudgetMs = 2500
+                TimeBudgetMs = 12000
             }, token), token);
             return;
         }
@@ -625,7 +625,3 @@ public partial class HandworkModSystem
         }
     }
 }
-
-
-
-

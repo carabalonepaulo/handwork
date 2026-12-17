@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 
 namespace Handwork.Solver;
 
@@ -201,7 +201,7 @@ public static class AnvilSolver
         for (int round = 0; round < opt.MaxMacroRounds && plan.Count < opt.MaxSteps; round++)
         {
             if (ct.IsCancellationRequested) return false;
-            if (sw.ElapsedMilliseconds > opt.TimeBudgetMs) return false;
+            if (sw.ElapsedMilliseconds > Math.Min(opt.TimeBudgetMs, 1200)) return false;
 
             int missing = AnvilRules.CountMissing(state, target);
             int extra = AnvilRules.CountExtra(state, target);
@@ -231,6 +231,25 @@ public static class AnvilSolver
             // floating hole (temporary scaffolding, trimmed only after all holes are filled).
             if (TryStageSupport(state, target, opt, plan, ct))
                 continue;
+
+            // Staged ingot addition: if the current metal cannot fill the remaining holes
+            // directly, add one ingot whenever the footprint has room (one per step).
+            if (opt.EnableAddIngot && state.CountMetal() < targetCount)
+            {
+                int addsUsed = 0;
+                foreach (var st in plan) if (st.Kind == AnvilActionKind.AddIngot) addsUsed++;
+                if (addsUsed < opt.MaxIngotAdds)
+                {
+                    var addedState = state.Clone();
+                    int added = AnvilRules.AddVoxelsFromIngot(addedState);
+                    if (added > 0 && addedState.CountMetal() <= targetCount + 84)
+                    {
+                        CopyState(addedState, state);
+                        plan.Add(AnvilStep.AddIngot());
+                        continue;
+                    }
+                }
+            }
 
             // Do NOT trim metal while holes remain: surplus metal may be needed as temporary
             // scaffolding for floating target voxels (e.g. hoe second layer).
@@ -834,11 +853,12 @@ public static class AnvilSolver
                                     MaxSteps = opt.MaxSteps,
                                     MacroBeamWidth = 1,
                                     MaxBeamDepth = 1,
-                                    TimeBudgetMs = 120,
+                                    TimeBudgetMs = 400,
                                     MaxTransferBfsNodes = opt.MaxTransferBfsNodes,
                                     MaxMacroRounds = opt.MaxMacroRounds,
                                     EnableBeamFallback = false,
-                                    EnableAddIngot = false
+                                    EnableAddIngot = true,
+                                    MaxIngotAdds = opt.MaxIngotAdds
                                 };
                                 if (MacroSolve(probeState, target, targetCount, probePlan, probeOpt, Stopwatch.StartNew(), ct))
                                     return probePlan;
@@ -1146,8 +1166,3 @@ public static class AnvilSolver
         return null;
     }
 }
-
-
-
-
-

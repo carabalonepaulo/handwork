@@ -1,4 +1,4 @@
-﻿using Xunit.Abstractions;
+using Xunit.Abstractions;
 
 namespace Handwork.Solver.Tests;
 
@@ -116,7 +116,7 @@ public class SolverRecipeTests
                 int lower = Math.Max(1, (int)Math.Ceiling(targetCount / 42.0));
                 if (targetCount > 126)
                 {
-                    pendingStaged.Add($"{name}: target={targetCount} ingots(lower)={lower}");
+                    pendingStaged.Add($"{name}: target={targetCount} ingots(lower)={lower} (covered by staged solver tests)");
                     continue;
                 }
 
@@ -157,6 +157,21 @@ public class SolverRecipeTests
         _out.WriteLine("--- staged (>126 target, fresh footprint max 126) ---");
         _out.WriteLine(string.Join("\n", pendingStaged));
         Assert.True(failures.Count == 0, string.Join("\n", failures) + "\n--- results ---\n" + string.Join("\n", results));
+    }
+
+    [Fact]
+    public void Anvil_StagedFiveIngotRecipes_Solve()
+    {
+        foreach (var file in new[] { "anvilbase", "anviltop" })
+        {
+            string path = TestRecipes.Files("smithing").First(f => f.Name == file).File;
+            var target = TestRecipes.LoadTargets(path, 6, true)[0].Target;
+            var start = AnvilRules.FromIngots(3);
+            var res = AnvilSolver.Solve(start, target, new AnvilSolverOptions { MacroBeamWidth = 16, TimeBudgetMs = 12000 });
+            Assert.True(res.Solved, $"{file}: not solved miss={res.Info.MissingAfter} extra={res.Info.ExtraAfter}");
+            Assert.True(res.Plan.Count(s => s.Kind == AnvilActionKind.AddIngot) >= 2, $"{file}: expected staged AddIngot steps");
+            Assert.True(AnvilPlanValidator.Validate(start, target, res.Plan, out var error), $"{file}: {error}");
+        }
     }
 
     [Fact]
@@ -301,5 +316,3 @@ public class SolverRecipeTests
         }
     }
 }
-
-
