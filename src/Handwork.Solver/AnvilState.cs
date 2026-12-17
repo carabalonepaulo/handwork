@@ -258,6 +258,9 @@ public static class AnvilRules
             case AnvilActionKind.Split:
                 ApplySplit(state, step.Voxel);
                 break;
+            case AnvilActionKind.AddIngot:
+                AddVoxelsFromIngot(state);
+                break;
         }
     }
 

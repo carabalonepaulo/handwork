@@ -41,7 +41,7 @@ public static class AnvilPlanValidator
                 error = $"step {i}: invalid action";
                 return false;
             }
-            if (!AnvilState.InBounds(step.Voxel))
+            if (step.Kind != AnvilActionKind.AddIngot && !AnvilState.InBounds(step.Voxel))
             {
                 error = $"step {i}: voxel out of bounds";
                 return false;

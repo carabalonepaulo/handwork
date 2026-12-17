@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 
 namespace Handwork.Solver;
 
@@ -6,7 +6,8 @@ public enum AnvilActionKind
 {
     Hit = 0,
     Upset = 1,
-    Split = 5
+    Split = 5,
+    AddIngot = 6
 }
 
 public readonly record struct AnvilStep(AnvilActionKind Kind, Cell3 Voxel, Direction Face = Direction.North)
@@ -14,6 +15,7 @@ public readonly record struct AnvilStep(AnvilActionKind Kind, Cell3 Voxel, Direc
     public static AnvilStep Hit(Cell3 v) => new(AnvilActionKind.Hit, v, Direction.North);
     public static AnvilStep Upset(Cell3 v, Direction face) => new(AnvilActionKind.Upset, v, face);
     public static AnvilStep Split(Cell3 v) => new(AnvilActionKind.Split, v, Direction.North);
+    public static AnvilStep AddIngot() => new(AnvilActionKind.AddIngot, default, Direction.North);
 }
 
 public sealed class AnvilSolverOptions
@@ -1086,3 +1088,4 @@ public static class AnvilSolver
         return null;
     }
 }
+
