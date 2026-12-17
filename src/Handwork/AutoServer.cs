@@ -130,14 +130,14 @@ public partial class HandworkModSystem
     private void ExecuteAutoStep(AutoSession s)
     {
         long now = Environment.TickCount64;
-        float interval = s.Kind switch
+        long intervalMs = s.Kind switch
         {
-            AutoKind.Knapping => ServerConfig.Knapping.IntervalSeconds,
-            AutoKind.ClayForming => ServerConfig.ClayForming.IntervalSeconds,
-            AutoKind.Smithing => ServerConfig.Smithing.IntervalSeconds,
-            _ => 0.025f
+            AutoKind.Knapping => ServerConfig.Knapping.IntervalMilliseconds,
+            AutoKind.ClayForming => ServerConfig.ClayForming.IntervalMilliseconds,
+            AutoKind.Smithing => ServerConfig.Smithing.IntervalMilliseconds,
+            _ => 25
         };
-        long intervalMs = (long)Math.Max(5, Math.Round(interval * 1000.0));
+        intervalMs = Math.Clamp(intervalMs, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
         long next = s.NextStepMs + intervalMs;
         if (next < now - intervalMs * 2 || next > now + intervalMs) next = now + intervalMs;
         s.NextStepMs = next;
@@ -686,6 +686,8 @@ public partial class HandworkModSystem
         catch (Exception e) { Api?.Logger.Warning("[Handwork] Could not send message: {0}", e.Message); }
     }
 }
+
+
 
 
 

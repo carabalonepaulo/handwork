@@ -34,17 +34,17 @@ internal static class ManualClientPatches
         var cfg = HandworkModSystem.ClientConfig;
         if (be is BlockEntityKnappingSurface)
         {
-            __result = Math.Clamp(cfg.Knapping.IntervalSeconds, 0.01f, 5f);
+            __result = Math.Clamp(cfg.Knapping.IntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
             return false;
         }
         if (be is BlockEntityClayForm)
         {
-            __result = Math.Clamp(cfg.ClayForming.IntervalSeconds, 0.01f, 5f);
+            __result = Math.Clamp(cfg.ClayForming.IntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
             return false;
         }
         if (be is BlockEntityAnvil)
         {
-            __result = Math.Clamp(cfg.Smithing.IntervalSeconds, 0.01f, 5f);
+            __result = Math.Clamp(cfg.Smithing.IntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
             return false;
         }
         return true;
@@ -88,20 +88,20 @@ internal static class ManualServerPatches
         if (player == null) return true;
 
         string kind = KindByType.TryGetValue(__instance.GetType(), out var k) ? k : "other";
-        float interval = kind switch
+        int intervalMs = kind switch
         {
-            "knap" => HandworkModSystem.ServerConfig.Knapping.IntervalSeconds,
-            "clay" => HandworkModSystem.ServerConfig.ClayForming.IntervalSeconds,
-            "anvil" => HandworkModSystem.ServerConfig.Smithing.IntervalSeconds,
-            _ => 0f
+            "knap" => HandworkModSystem.ServerConfig.Knapping.IntervalMilliseconds,
+            "clay" => HandworkModSystem.ServerConfig.ClayForming.IntervalMilliseconds,
+            "anvil" => HandworkModSystem.ServerConfig.Smithing.IntervalMilliseconds,
+            _ => 0
         };
-        if (interval <= 0f) return true;
+        if (intervalMs <= 0) return true;
 
         string uid = player.PlayerUID ?? player.PlayerName ?? "?";
         string key = uid + "|" + kind;
         long now = Environment.TickCount64;
         // Small tolerance for network/tick jitter; still rejects meaningful spam.
-        long minGap = (long)Math.Max(0, interval * 1000.0 * 0.80 - 10.0);
+        long minGap = (long)Math.Max(0, intervalMs * 0.80 - 10.0);
         if (LastActionMs.TryGetValue(key, out long last) && now - last < minGap)
             return false;
         LastActionMs[key] = now;
@@ -117,4 +117,6 @@ internal static class ManualServerPatches
 
     public static void ResetAll() => LastActionMs.Clear();
 }
+
+
 

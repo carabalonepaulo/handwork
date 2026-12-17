@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using Newtonsoft.Json.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Datastructures;
@@ -205,20 +205,20 @@ internal sealed class ConfigBackend
         {
             _flat ??= HandworkConfigFlat.FromNested(config);
             _flat.CopyFromNested(config);
-            SetSettingValue(cfg, "KnappingIntervalSeconds", config.Knapping.IntervalSeconds);
+            SetSettingValue(cfg, "KnappingIntervalMilliseconds", config.Knapping.IntervalMilliseconds);
             SetSettingValue(cfg, "KnappingAutoEnabled", config.Knapping.AutoEnabled);
-            SetSettingValue(cfg, "ClayFormingIntervalSeconds", config.ClayForming.IntervalSeconds);
+            SetSettingValue(cfg, "ClayFormingIntervalMilliseconds", config.ClayForming.IntervalMilliseconds);
             SetSettingValue(cfg, "ClayFormingAutoEnabled", config.ClayForming.AutoEnabled);
-            SetSettingValue(cfg, "SmithingIntervalSeconds", config.Smithing.IntervalSeconds);
+            SetSettingValue(cfg, "SmithingIntervalMilliseconds", config.Smithing.IntervalMilliseconds);
             SetSettingValue(cfg, "SmithingAutoEnabled", config.Smithing.AutoEnabled);
             return;
         }
 
-        SetSettingValue(cfg, "Knapping/IntervalSeconds", config.Knapping.IntervalSeconds);
+        SetSettingValue(cfg, "Knapping/IntervalMilliseconds", config.Knapping.IntervalMilliseconds);
         SetSettingValue(cfg, "Knapping/AutoEnabled", config.Knapping.AutoEnabled);
-        SetSettingValue(cfg, "ClayForming/IntervalSeconds", config.ClayForming.IntervalSeconds);
+        SetSettingValue(cfg, "ClayForming/IntervalMilliseconds", config.ClayForming.IntervalMilliseconds);
         SetSettingValue(cfg, "ClayForming/AutoEnabled", config.ClayForming.AutoEnabled);
-        SetSettingValue(cfg, "Smithing/IntervalSeconds", config.Smithing.IntervalSeconds);
+        SetSettingValue(cfg, "Smithing/IntervalMilliseconds", config.Smithing.IntervalMilliseconds);
         SetSettingValue(cfg, "Smithing/AutoEnabled", config.Smithing.AutoEnabled);
     }
 
@@ -269,3 +269,5 @@ internal sealed class ConfigBackend
         }
     }
 }
+
+

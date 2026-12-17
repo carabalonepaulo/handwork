@@ -83,9 +83,9 @@ public partial class HandworkModSystem
                 return TextCommandResult.Success(DescribeConfig(ServerConfig));
             return GetSystem(a.ToLowerInvariant()) switch
             {
-                "knapping" => TextCommandResult.Success($"Knapping: interval={ServerConfig.Knapping.IntervalSeconds:0.###}s auto={ServerConfig.Knapping.AutoEnabled}"),
-                "clayforming" => TextCommandResult.Success($"ClayForming: interval={ServerConfig.ClayForming.IntervalSeconds:0.###}s auto={ServerConfig.ClayForming.AutoEnabled}"),
-                "smithing" => TextCommandResult.Success($"Smithing: interval={ServerConfig.Smithing.IntervalSeconds:0.###}s auto={ServerConfig.Smithing.AutoEnabled}"),
+                "knapping" => TextCommandResult.Success($"Knapping: interval={ServerConfig.Knapping.IntervalMilliseconds}ms auto={ServerConfig.Knapping.AutoEnabled}"),
+                "clayforming" => TextCommandResult.Success($"ClayForming: interval={ServerConfig.ClayForming.IntervalMilliseconds}ms auto={ServerConfig.ClayForming.AutoEnabled}"),
+                "smithing" => TextCommandResult.Success($"Smithing: interval={ServerConfig.Smithing.IntervalMilliseconds}ms auto={ServerConfig.Smithing.AutoEnabled}"),
                 _ => TextCommandResult.Error("Unknown system. Use knapping, clayforming or smithing.")
             };
         }
@@ -123,7 +123,7 @@ public partial class HandworkModSystem
             if (a.Contains('.') || a.Contains('/'))
             {
                 var parts = a.Split('.', '/');
-                if (parts.Length != 2) return TextCommandResult.Error("Usage: /handwork config set <system> <interval|auto> <value>");
+                if (parts.Length != 2) return TextCommandResult.Error("Usage: /handwork config set <system> <interval|auto> <value>  (interval in milliseconds)");
                 systemName = parts[0];
                 key = parts[1];
                 value = b;
@@ -137,20 +137,20 @@ public partial class HandworkModSystem
             systemName = GetSystem(systemName.ToLowerInvariant());
             key = NormalizeKey(key);
             if (systemName == null || key == null || string.IsNullOrEmpty(value))
-                return TextCommandResult.Error("Usage: /handwork config set <knapping|clayforming|smithing> <interval|auto> <value>");
+                return TextCommandResult.Error("Usage: /handwork config set <knapping|clayforming|smithing> <interval|auto> <value>  (interval in milliseconds)");
 
             if (key == "interval")
             {
-                if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float sec))
-                    return TextCommandResult.Error("Interval must be a number of seconds (e.g. 0.2).");
-                sec = Math.Clamp(sec, 0.01f, 5.0f);
+                if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ms))
+                    return TextCommandResult.Error("Interval must be a whole number of milliseconds (e.g. 100).");
+                ms = Math.Clamp(ms, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
                 ApplyServerConfigMutation(cfg =>
                 {
                     switch (systemName)
                     {
-                        case "knapping": cfg.Knapping.IntervalSeconds = sec; break;
-                        case "clayforming": cfg.ClayForming.IntervalSeconds = sec; break;
-                        case "smithing": cfg.Smithing.IntervalSeconds = sec; break;
+                        case "knapping": cfg.Knapping.IntervalMilliseconds = ms; break;
+                        case "clayforming": cfg.ClayForming.IntervalMilliseconds = ms; break;
+                        case "smithing": cfg.Smithing.IntervalMilliseconds = ms; break;
                     }
                 });
             }
@@ -188,15 +188,15 @@ public partial class HandworkModSystem
 
     private static string? NormalizeKey(string key) => key.ToLowerInvariant() switch
     {
-        "interval" or "intervalseconds" or "delay" or "delayseconds" => "interval",
+        "interval" or "intervalms" or "intervalmilliseconds" or "delay" or "delayms" => "interval",
         "auto" or "autoenabled" => "auto",
         _ => null
     };
 
     private static string DescribeConfig(HandworkConfig cfg) =>
-        $"Knapping: interval={cfg.Knapping.IntervalSeconds:0.###}s auto={cfg.Knapping.AutoEnabled}\n" +
-        $"ClayForming: interval={cfg.ClayForming.IntervalSeconds:0.###}s auto={cfg.ClayForming.AutoEnabled}\n" +
-        $"Smithing: interval={cfg.Smithing.IntervalSeconds:0.###}s auto={cfg.Smithing.AutoEnabled}";
+        $"Knapping: interval={cfg.Knapping.IntervalMilliseconds}ms auto={cfg.Knapping.AutoEnabled}\n" +
+        $"ClayForming: interval={cfg.ClayForming.IntervalMilliseconds}ms auto={cfg.ClayForming.AutoEnabled}\n" +
+        $"Smithing: interval={cfg.Smithing.IntervalMilliseconds}ms auto={cfg.Smithing.AutoEnabled}";
 
     private void ApplyServerConfigMutation(Action<HandworkConfig> mutate)
     {
@@ -223,4 +223,6 @@ public partial class HandworkModSystem
         }
     }
 }
+
+
 

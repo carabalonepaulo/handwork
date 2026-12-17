@@ -1,4 +1,4 @@
-using HarmonyLib;
+﻿using HarmonyLib;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
@@ -136,7 +136,7 @@ public partial class HandworkModSystem
             if (capi!.World.BlockAccessor.GetBlockEntity(sel.Position) is not BlockEntityAnvil)
                 return true;
 
-            float interval = Math.Clamp(ClientConfig.Smithing.IntervalSeconds, 0.01f, 5f);
+            float interval = Math.Clamp(ClientConfig.Smithing.IntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
             float baseSpeed = animationMeta.AnimationSpeed;
             if (baseSpeed <= 0f) return true;
             // smithingwide/hammerhit have 30 frames played at 30 fps * AnimationSpeed:
@@ -333,3 +333,5 @@ public partial class HandworkModSystem
         }
     }
 }
+
+

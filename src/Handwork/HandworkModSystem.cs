@@ -1,4 +1,4 @@
-using Vintagestory.API.Client;
+﻿using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
@@ -139,11 +139,11 @@ public partial class HandworkModSystem : ModSystem
             {
                 _clientChannel.SendPacket(new ConfigChangeRequestPacket
                 {
-                    KnappingInterval = Config.Knapping.IntervalSeconds,
+                    KnappingIntervalMs = Config.Knapping.IntervalMilliseconds,
                     KnappingAuto = Config.Knapping.AutoEnabled,
-                    ClayFormingInterval = Config.ClayForming.IntervalSeconds,
+                    ClayFormingIntervalMs = Config.ClayForming.IntervalMilliseconds,
                     ClayFormingAuto = Config.ClayForming.AutoEnabled,
-                    SmithingInterval = Config.Smithing.IntervalSeconds,
+                    SmithingIntervalMs = Config.Smithing.IntervalMilliseconds,
                     SmithingAuto = Config.Smithing.AutoEnabled
                 });
             }
@@ -155,11 +155,11 @@ public partial class HandworkModSystem : ModSystem
     }
 
     private bool ConfigMatchesClientRuntime() =>
-        Config.Knapping.IntervalSeconds == ClientConfig.Knapping.IntervalSeconds &&
+        Config.Knapping.IntervalMilliseconds == ClientConfig.Knapping.IntervalMilliseconds &&
         Config.Knapping.AutoEnabled == ClientConfig.Knapping.AutoEnabled &&
-        Config.ClayForming.IntervalSeconds == ClientConfig.ClayForming.IntervalSeconds &&
+        Config.ClayForming.IntervalMilliseconds == ClientConfig.ClayForming.IntervalMilliseconds &&
         Config.ClayForming.AutoEnabled == ClientConfig.ClayForming.AutoEnabled &&
-        Config.Smithing.IntervalSeconds == ClientConfig.Smithing.IntervalSeconds &&
+        Config.Smithing.IntervalMilliseconds == ClientConfig.Smithing.IntervalMilliseconds &&
         Config.Smithing.AutoEnabled == ClientConfig.Smithing.AutoEnabled;
 
     private void OnConfigChangeRequestPacket(IServerPlayer player, ConfigChangeRequestPacket packet)
@@ -169,16 +169,16 @@ public partial class HandworkModSystem : ModSystem
 
         var incoming = new HandworkConfig
         {
-            Knapping = new KnappingConfig { IntervalSeconds = packet.KnappingInterval, AutoEnabled = packet.KnappingAuto },
-            ClayForming = new ClayFormingConfig { IntervalSeconds = packet.ClayFormingInterval, AutoEnabled = packet.ClayFormingAuto },
-            Smithing = new SmithingConfig { IntervalSeconds = packet.SmithingInterval, AutoEnabled = packet.SmithingAuto }
+            Knapping = new KnappingConfig { IntervalMilliseconds = packet.KnappingIntervalMs, AutoEnabled = packet.KnappingAuto },
+            ClayForming = new ClayFormingConfig { IntervalMilliseconds = packet.ClayFormingIntervalMs, AutoEnabled = packet.ClayFormingAuto },
+            Smithing = new SmithingConfig { IntervalMilliseconds = packet.SmithingIntervalMs, AutoEnabled = packet.SmithingAuto }
         };
         incoming.Normalize();
-        if (incoming.Knapping.IntervalSeconds == ServerConfig.Knapping.IntervalSeconds &&
+        if (incoming.Knapping.IntervalMilliseconds == ServerConfig.Knapping.IntervalMilliseconds &&
             incoming.Knapping.AutoEnabled == ServerConfig.Knapping.AutoEnabled &&
-            incoming.ClayForming.IntervalSeconds == ServerConfig.ClayForming.IntervalSeconds &&
+            incoming.ClayForming.IntervalMilliseconds == ServerConfig.ClayForming.IntervalMilliseconds &&
             incoming.ClayForming.AutoEnabled == ServerConfig.ClayForming.AutoEnabled &&
-            incoming.Smithing.IntervalSeconds == ServerConfig.Smithing.IntervalSeconds &&
+            incoming.Smithing.IntervalMilliseconds == ServerConfig.Smithing.IntervalMilliseconds &&
             incoming.Smithing.AutoEnabled == ServerConfig.Smithing.AutoEnabled)
             return;
 
@@ -193,11 +193,11 @@ public partial class HandworkModSystem : ModSystem
     internal ConfigSnapshotPacket BuildSnapshot() => new()
     {
         Revision = _configRevision,
-        KnappingInterval = ServerConfig.Knapping.IntervalSeconds,
+        KnappingIntervalMs = ServerConfig.Knapping.IntervalMilliseconds,
         KnappingAuto = ServerConfig.Knapping.AutoEnabled,
-        ClayFormingInterval = ServerConfig.ClayForming.IntervalSeconds,
+        ClayFormingIntervalMs = ServerConfig.ClayForming.IntervalMilliseconds,
         ClayFormingAuto = ServerConfig.ClayForming.AutoEnabled,
-        SmithingInterval = ServerConfig.Smithing.IntervalSeconds,
+        SmithingIntervalMs = ServerConfig.Smithing.IntervalMilliseconds,
         SmithingAuto = ServerConfig.Smithing.AutoEnabled
     };
 
@@ -224,9 +224,9 @@ public partial class HandworkModSystem : ModSystem
         _clientConfigRevision = packet.Revision;
         ClientConfig = new HandworkConfig
         {
-            Knapping = new KnappingConfig { IntervalSeconds = packet.KnappingInterval, AutoEnabled = packet.KnappingAuto },
-            ClayForming = new ClayFormingConfig { IntervalSeconds = packet.ClayFormingInterval, AutoEnabled = packet.ClayFormingAuto },
-            Smithing = new SmithingConfig { IntervalSeconds = packet.SmithingInterval, AutoEnabled = packet.SmithingAuto }
+            Knapping = new KnappingConfig { IntervalMilliseconds = packet.KnappingIntervalMs, AutoEnabled = packet.KnappingAuto },
+            ClayForming = new ClayFormingConfig { IntervalMilliseconds = packet.ClayFormingIntervalMs, AutoEnabled = packet.ClayFormingAuto },
+            Smithing = new SmithingConfig { IntervalMilliseconds = packet.SmithingIntervalMs, AutoEnabled = packet.SmithingAuto }
         };
         ClientConfig.Normalize();
 
@@ -261,3 +261,6 @@ public partial class HandworkModSystem : ModSystem
         base.Dispose();
     }
 }
+
+
+
