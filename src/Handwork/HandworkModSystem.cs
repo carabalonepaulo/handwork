@@ -89,6 +89,7 @@ public partial class HandworkModSystem : ModSystem
                 .RegisterMessageType<AutoHeartbeatPacket>()
                 .RegisterMessageType<AutoResultPacket>()
                 .RegisterMessageType<ConfigChangeRequestPacket>()
+                .RegisterMessageType<AutoFxPacket>()
                 .SetMessageHandler<AutoStartPacket>(OnAutoStartPacket)
                 .SetMessageHandler<AutoStopPacket>(OnAutoStopPacket)
                 .SetMessageHandler<AutoHeartbeatPacket>(OnAutoHeartbeatPacket)
@@ -104,8 +105,10 @@ public partial class HandworkModSystem : ModSystem
                 .RegisterMessageType<AutoHeartbeatPacket>()
                 .RegisterMessageType<AutoResultPacket>()
                 .RegisterMessageType<ConfigChangeRequestPacket>()
+                .RegisterMessageType<AutoFxPacket>()
                 .SetMessageHandler<ConfigSnapshotPacket>(OnConfigSnapshot)
-                .SetMessageHandler<AutoResultPacket>(OnAutoResultPacket);
+                .SetMessageHandler<AutoResultPacket>(OnAutoResultPacket)
+                .SetMessageHandler<AutoFxPacket>(OnAutoFxPacket);
         }
     }
 

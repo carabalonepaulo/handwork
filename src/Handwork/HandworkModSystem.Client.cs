@@ -33,6 +33,8 @@ public partial class HandworkModSystem
     private ulong _planStartHash;
     private long _planStartedAtMs;
     private bool _planSolvingNoticeShown;
+    private bool _inAutoFx;
+    private readonly Dictionary<string, AnimationMetaData> _autoFxAnims = new();
 
     internal enum AutoSurfaceKind
     {
@@ -58,6 +60,8 @@ public partial class HandworkModSystem
     {
         _clientConfigSynced = false;
         CancelClientAnvilPlan();
+        _autoFxAnims.Clear();
+        _inAutoFx = false;
         SendAutoStopIfActive();
         _autoKeyWasDown = false;
         _autoWaitingRelease = false;
@@ -127,6 +131,7 @@ public partial class HandworkModSystem
 
     private bool HammerAnimationHandler(ref AnimationMetaData animationMeta, ref EnumHandling handling)
     {
+        if (_inAutoFx) return true;
         try
         {
             string? code = animationMeta.Code;
@@ -470,6 +475,124 @@ public partial class HandworkModSystem
         _autoStartSent = false;
     }
 
+    private void OnAutoFxPacket(AutoFxPacket p)
+    {
+        var capi = ClientApi;
+        if (capi == null || p == null) return;
+        try
+        {
+            var localPlayer = capi.World?.Player;
+            var entity = capi.World?.GetEntityById(p.PlayerEntityId) as EntityPlayer;
+            if (entity == null && localPlayer?.Entity?.EntityId == p.PlayerEntityId)
+                entity = localPlayer.Entity as EntityPlayer;
+            bool isSelf = entity != null && ReferenceEquals(localPlayer?.Entity, entity);
+            if (entity != null) PlayAutoFxAnimation(capi, entity, p, isSelf);
+            if (p.Kind == 2) PlayAutoAnvilSound(capi, p);
+            SpawnAutoFxParticles(capi, p, isSelf);
+        }
+        catch { }
+    }
+
+    private void PlayAutoFxAnimation(ICoreClientAPI capi, EntityPlayer entity, AutoFxPacket p, bool isSelf)
+    {
+        bool selfFp = isSelf &&
+                      capi.World?.Player?.CameraMode == EnumCameraMode.FirstPerson &&
+                      !entity.selfNowShadowPass;
+        string baseCode = p.Kind switch { 0 => "knap", 1 => "clayform", _ => "smithingwide" };
+        string code = selfFp ? baseCode + "-fp" : baseCode;
+        if (!entity.Properties.Client.AnimationsByMetaCode.TryGetValue(code, out var source)) return;
+
+        float interval = p.Kind switch
+        {
+            0 => ClientConfig.Knapping.AutoIntervalMilliseconds,
+            1 => ClientConfig.ClayForming.AutoIntervalMilliseconds,
+            _ => ClientConfig.Smithing.AutoIntervalMilliseconds
+        };
+        float duration = Math.Clamp(interval / 1000f, 0.02f, 1f);
+        float frames = p.Kind == 2 ? 30f : 12f;
+        float speed = Math.Clamp(frames / (30f * duration), 0.5f, 12f);
+
+        string key = entity.EntityId + "|" + code;
+        if (!_autoFxAnims.TryGetValue(key, out var meta))
+        {
+            meta = source.Clone();
+            _autoFxAnims[key] = meta;
+        }
+        meta.AnimationSpeed = speed;
+
+        var mgr = entity.AnimManager;
+        if (mgr == null) return;
+        bool prev = _inAutoFx;
+        _inAutoFx = true;
+        try
+        {
+            mgr.ResetAnimation(meta.Animation ?? code);
+            mgr.StartAnimation(meta);
+        }
+        finally
+        {
+            _inAutoFx = prev;
+        }
+    }
+
+    private static void PlayAutoAnvilSound(ICoreClientAPI capi, AutoFxPacket p)
+    {
+        try
+        {
+            float pitch = 0.9f + (float)capi.World.Rand.NextDouble() * 0.2f;
+            capi.World.PlaySoundAt(new AssetLocation("sounds/effect/anvilhit"),
+                p.X + 0.5, p.Y + 0.65, p.Z + 0.5, null, pitch, 16f, 0.35f);
+        }
+        catch { }
+    }
+
+    private static void SpawnAutoFxParticles(ICoreClientAPI capi, AutoFxPacket p, bool isSelf)
+    {
+        if (capi.World == null) return;
+        var pos = new BlockPos(p.X, p.Y, p.Z);
+        double bx = p.X + (p.VoxelX + 0.5) / 16.0;
+        double by = p.Y + (p.VoxelY + 0.5) / 16.0;
+        double bz = p.Z + (p.VoxelZ + 0.5) / 16.0;
+
+        if (p.Kind == 0)
+        {
+            int color = ColorUtil.ToRgba(255, 170, 155, 135);
+            if (capi.World.BlockAccessor.GetBlockEntity(pos) is BlockEntityKnappingSurface ks && ks.BaseMaterial != null)
+            {
+                try { color = ks.BaseMaterial.Collectible.GetRandomColor(capi, ks.BaseMaterial); } catch { }
+            }
+            SpawnParticleBurst(capi, new Vec3d(bx, p.Y + 0.08, bz), color, 5, 0.10f, 0.08f, EnumParticleModel.Cube);
+        }
+        else if (p.Kind == 1)
+        {
+            int color = ColorUtil.ToRgba(255, 155, 105, 80);
+            SpawnParticleBurst(capi, new Vec3d(bx, by + 0.04, bz), color, 3, 0.07f, 0.05f, EnumParticleModel.Cube);
+        }
+        else if (p.Kind == 2)
+        {
+            // Other clients already receive vanilla anvil sparks from server-side OnUseOver.
+            if (!isSelf) return;
+            if (p.Material == 2)
+                SpawnParticleBurst(capi, new Vec3d(bx, by, bz), ColorUtil.ToRgba(255, 130, 105, 85), 4, 0.08f, 0.05f, EnumParticleModel.Cube);
+            else if (p.Material == 1 && p.Hot)
+                SpawnParticleBurst(capi, new Vec3d(bx, by, bz), ColorUtil.ToRgba(255, 255, 196, 72), 5, 0.06f, 0.04f, EnumParticleModel.Quad);
+        }
+    }
+
+    private static void SpawnParticleBurst(ICoreClientAPI capi, Vec3d center, int color, int quantity,
+        float spread, float scale, EnumParticleModel model)
+    {
+        try
+        {
+            var minPos = new Vec3d(center.X - spread, center.Y, center.Z - spread);
+            var maxPos = new Vec3d(center.X + spread, center.Y + 0.02, center.Z + spread);
+            capi.World.SpawnParticles(quantity, color, minPos, maxPos,
+                new Vec3f(-0.6f, 0.25f, -0.6f), new Vec3f(0.6f, 1.6f, 0.6f),
+                0.35f, 1f, scale, model, null);
+        }
+        catch { }
+    }
+
     private void OnAutoResultPacket(AutoResultPacket packet)
     {
         long now = Environment.TickCount64;
@@ -502,6 +625,7 @@ public partial class HandworkModSystem
         }
     }
 }
+
 
 
 

@@ -38,6 +38,7 @@ public partial class HandworkModSystem
         public AutoPlan? Plan;
         public CancellationTokenSource Cts = new();
         public bool Ready;
+        public long LastFxMs;
         public bool[]? ExpectedKnap; // 256
         public bool[,,]? ExpectedClay; // 16x16x16
         public AnvilState? ExpectedAnvil;
@@ -198,6 +199,8 @@ public partial class HandworkModSystem
             return;
         }
 
+        SendAutoFx(s, 0, step.Voxel.X, 0, step.Voxel.Z, 0, false);
+
         var again = ServerApi!.World.BlockAccessor.GetBlockEntity(s.Pos);
         if (again is not BlockEntityKnappingSurface ks2 || ks2.SelectedRecipe == null)
         {
@@ -278,6 +281,8 @@ public partial class HandworkModSystem
             else attrs.RemoveAttribute("toolMode");
         }
 
+        SendAutoFx(s, 1, step.Voxel.X, step.Voxel.Y, step.Voxel.Z, 0, false);
+
         var again = ServerApi!.World.BlockAccessor.GetBlockEntity(s.Pos) as BlockEntityClayForm;
         if (again == null || again.SelectedRecipe == null)
         {
@@ -342,6 +347,8 @@ public partial class HandworkModSystem
             return;
         }
 
+        byte voxelMat = anvil.Voxels[step.Voxel.X, step.Voxel.Y, step.Voxel.Z];
+        float metalTemp = anvil.WorkItemStack.Collectible.GetTemperature(ServerApi!.World, anvil.WorkItemStack);
         var attrs = slot.Itemstack!.Attributes;
         bool hadToolMode = attrs.HasAttribute("toolMode");
         int oldToolMode = attrs.GetInt("toolMode");
@@ -370,6 +377,8 @@ public partial class HandworkModSystem
                 else a.RemoveAttribute("toolMode");
             }
         }
+
+        SendAutoFx(s, 2, step.Voxel.X, step.Voxel.Y, step.Voxel.Z, voxelMat, metalTemp > 800f);
 
         var again = ServerApi!.World.BlockAccessor.GetBlockEntity(s.Pos) as BlockEntityAnvil;
         if (again == null || again.WorkItemStack == null || again.SelectedRecipe == null)
@@ -738,7 +747,34 @@ public partial class HandworkModSystem
         try { player.SendMessage(0, message, EnumChatType.Notification); }
         catch (Exception e) { Api?.Logger.Warning("[Handwork] Could not send message: {0}", e.Message); }
     }
+
+    private void SendAutoFx(AutoSession s, int kind, int vx, int vy, int vz, int material, bool hot)
+    {
+        if (ServerApi == null || _serverChannel == null) return;
+        long now = Environment.TickCount64;
+        if (s.LastFxMs != 0 && now - s.LastFxMs < 40) return;
+        s.LastFxMs = now;
+        var fx = new AutoFxPacket
+        {
+            Kind = kind,
+            PlayerEntityId = s.Player.Entity?.EntityId ?? 0,
+            X = s.Pos.X,
+            Y = s.Pos.Y,
+            Z = s.Pos.Z,
+            VoxelX = vx,
+            VoxelY = vy,
+            VoxelZ = vz,
+            Material = material,
+            Hot = hot
+        };
+        foreach (var p in ServerApi.World.AllOnlinePlayers)
+        {
+            if (p is IServerPlayer sp)
+                _serverChannel.SendPacket(fx, sp);
+        }
+    }
 }
+
 
 
 

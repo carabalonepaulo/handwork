@@ -57,6 +57,21 @@ public sealed class AutoStartPacket
 }
 
 [ProtoContract]
+public sealed class AutoFxPacket
+{
+    [ProtoMember(1)] public int Kind { get; set; } // 0 knapping, 1 clayforming, 2 smithing
+    [ProtoMember(2)] public long PlayerEntityId { get; set; }
+    [ProtoMember(3)] public int X { get; set; }
+    [ProtoMember(4)] public int Y { get; set; }
+    [ProtoMember(5)] public int Z { get; set; }
+    [ProtoMember(6)] public int VoxelX { get; set; }
+    [ProtoMember(7)] public int VoxelY { get; set; }
+    [ProtoMember(8)] public int VoxelZ { get; set; }
+    [ProtoMember(9)] public int Material { get; set; }
+    [ProtoMember(10)] public bool Hot { get; set; }
+}
+
+[ProtoContract]
 public sealed class AutoStopPacket
 {
     [ProtoMember(1)] public int SessionId { get; set; }
