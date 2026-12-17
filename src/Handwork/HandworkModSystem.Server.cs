@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using HarmonyLib;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
@@ -143,7 +143,7 @@ public partial class HandworkModSystem
             {
                 if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float sec))
                     return TextCommandResult.Error("Interval must be a number of seconds (e.g. 0.2).");
-                sec = Math.Clamp(sec, 0.05f, 5.0f);
+                sec = Math.Clamp(sec, 0.01f, 5.0f);
                 ApplyServerConfigMutation(cfg =>
                 {
                     switch (systemName)
@@ -223,3 +223,4 @@ public partial class HandworkModSystem
         }
     }
 }
+

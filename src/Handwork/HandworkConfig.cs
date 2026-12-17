@@ -6,9 +6,9 @@ namespace Handwork;
 public sealed class KnappingConfig
 {
     [Description("Delay in seconds between knapping actions (manual repeats and auto steps).")]
-    [Range(0.05, 5.0)]
-    [DefaultValue(0.125f)]
-    public float IntervalSeconds { get; set; } = 0.125f;
+    [Range(0.01, 5.0)]
+    [DefaultValue(0.025f)]
+    public float IntervalSeconds { get; set; } = 0.025f;
 
     [Description("Allow the auto hotkey to perform knapping.")]
     [DefaultValue(false)]
@@ -18,9 +18,9 @@ public sealed class KnappingConfig
 public sealed class ClayFormingConfig
 {
     [Description("Delay in seconds between clay forming actions (manual repeats and auto steps).")]
-    [Range(0.05, 5.0)]
-    [DefaultValue(0.125f)]
-    public float IntervalSeconds { get; set; } = 0.125f;
+    [Range(0.01, 5.0)]
+    [DefaultValue(0.025f)]
+    public float IntervalSeconds { get; set; } = 0.025f;
 
     [Description("Allow the auto hotkey to perform clay forming.")]
     [DefaultValue(false)]
@@ -30,9 +30,9 @@ public sealed class ClayFormingConfig
 public sealed class SmithingConfig
 {
     [Description("Delay in seconds between anvil hammer strikes (manual repeats and auto steps).")]
-    [Range(0.05, 5.0)]
-    [DefaultValue(0.375f)]
-    public float IntervalSeconds { get; set; } = 0.375f;
+    [Range(0.01, 5.0)]
+    [DefaultValue(0.075f)]
+    public float IntervalSeconds { get; set; } = 0.075f;
 
     [Description("Allow the auto hotkey to perform anvil smithing.")]
     [DefaultValue(false)]
@@ -71,11 +71,11 @@ public sealed class HandworkConfig
         if (Smithing == null) { Smithing = new(); changed = true; }
 
         float v = Knapping.IntervalSeconds;
-        if (Clamp(ref v, 0.125f)) { Knapping.IntervalSeconds = v; changed = true; }
+        if (Clamp(ref v, 0.025f)) { Knapping.IntervalSeconds = v; changed = true; }
         v = ClayForming.IntervalSeconds;
-        if (Clamp(ref v, 0.125f)) { ClayForming.IntervalSeconds = v; changed = true; }
+        if (Clamp(ref v, 0.025f)) { ClayForming.IntervalSeconds = v; changed = true; }
         v = Smithing.IntervalSeconds;
-        if (Clamp(ref v, 0.375f)) { Smithing.IntervalSeconds = v; changed = true; }
+        if (Clamp(ref v, 0.075f)) { Smithing.IntervalSeconds = v; changed = true; }
         return changed;
     }
 
@@ -86,9 +86,10 @@ public sealed class HandworkConfig
             value = defaultValue;
             return true;
         }
-        if (value < 0.05f) { value = 0.05f; return true; }
+        if (value < 0.01f) { value = 0.01f; return true; }
         if (value > 5.0f) { value = 5.0f; return true; }
         return false;
     }
 }
+
 

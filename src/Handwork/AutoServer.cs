@@ -99,9 +99,16 @@ public partial class HandworkModSystem
                 }
 
                 if (!s.Ready || s.Plan == null) continue;
-                if (now < s.NextStepMs) continue;
 
-                ExecuteAutoStep(s);
+                // Allow catching up when the configured interval is shorter than one game tick
+                // (average rate stays exact), but cap bursts after lag/planning delays.
+                for (int k = 0; k < 8; k++)
+                {
+                    if (!_sessions.TryGetValue(uid, out var cur) || !ReferenceEquals(cur, s)) break;
+                    if (!s.Ready || s.Plan == null) break;
+                    if (now < s.NextStepMs) break;
+                    ExecuteAutoStep(s);
+                }
             }
             catch (Exception e)
             {
@@ -128,10 +135,12 @@ public partial class HandworkModSystem
             AutoKind.Knapping => ServerConfig.Knapping.IntervalSeconds,
             AutoKind.ClayForming => ServerConfig.ClayForming.IntervalSeconds,
             AutoKind.Smithing => ServerConfig.Smithing.IntervalSeconds,
-            _ => 0.125f
+            _ => 0.025f
         };
-        long intervalMs = (long)Math.Max(50, Math.Round(interval * 1000.0));
-        s.NextStepMs = now + intervalMs;
+        long intervalMs = (long)Math.Max(5, Math.Round(interval * 1000.0));
+        long next = s.NextStepMs + intervalMs;
+        if (next < now - intervalMs * 2 || next > now + intervalMs) next = now + intervalMs;
+        s.NextStepMs = next;
 
         if (!IsPlayerOnline(s.Player)) { StopSession(s.PlayerUid, AutoResultStatus.Stopped, true); return; }
         if (!InReachAndAllowed(s.Player, s.Pos)) { StopSession(s.PlayerUid, AutoResultStatus.Stopped, true); return; }
@@ -677,4 +686,6 @@ public partial class HandworkModSystem
         catch (Exception e) { Api?.Logger.Warning("[Handwork] Could not send message: {0}", e.Message); }
     }
 }
+
+
 

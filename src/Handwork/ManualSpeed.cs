@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using HarmonyLib;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
@@ -34,17 +34,17 @@ internal static class ManualClientPatches
         var cfg = HandworkModSystem.ClientConfig;
         if (be is BlockEntityKnappingSurface)
         {
-            __result = Math.Clamp(cfg.Knapping.IntervalSeconds, 0.05f, 5f);
+            __result = Math.Clamp(cfg.Knapping.IntervalSeconds, 0.01f, 5f);
             return false;
         }
         if (be is BlockEntityClayForm)
         {
-            __result = Math.Clamp(cfg.ClayForming.IntervalSeconds, 0.05f, 5f);
+            __result = Math.Clamp(cfg.ClayForming.IntervalSeconds, 0.01f, 5f);
             return false;
         }
         if (be is BlockEntityAnvil)
         {
-            __result = Math.Clamp(cfg.Smithing.IntervalSeconds, 0.05f, 5f);
+            __result = Math.Clamp(cfg.Smithing.IntervalSeconds, 0.01f, 5f);
             return false;
         }
         return true;
@@ -117,3 +117,4 @@ internal static class ManualServerPatches
 
     public static void ResetAll() => LastActionMs.Clear();
 }
+
