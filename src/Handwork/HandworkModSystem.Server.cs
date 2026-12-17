@@ -87,7 +87,8 @@ public partial class HandworkModSystem
                 "clayforming" => TextCommandResult.Success($"ClayForming: manual={ServerConfig.ClayForming.ManualIntervalMilliseconds:0.###}ms auto={ServerConfig.ClayForming.AutoIntervalMilliseconds:0.###}ms autoEnabled={ServerConfig.ClayForming.AutoEnabled}"),
                 "smithing" => TextCommandResult.Success($"Smithing: manual={ServerConfig.Smithing.ManualIntervalMilliseconds:0.###}ms auto={ServerConfig.Smithing.AutoIntervalMilliseconds:0.###}ms autoEnabled={ServerConfig.Smithing.AutoEnabled}"),
                 "panning" => TextCommandResult.Success($"Panning: interval={ServerConfig.Panning.IntervalMilliseconds:0.###}ms"),
-                _ => TextCommandResult.Error("Unknown system. Use knapping, clayforming, smithing or panning.")
+                "chiseling" => TextCommandResult.Success($"Chiseling: interval={ServerConfig.Chiseling.IntervalMilliseconds:0.###}ms"),
+                _ => TextCommandResult.Error("Unknown system. Use knapping, clayforming, smithing, panning or chiseling.")
             };
         }
 
@@ -138,16 +139,19 @@ public partial class HandworkModSystem
             systemName = GetSystem(systemName.ToLowerInvariant());
             key = NormalizeKey(key);
             if (systemName == null || key == null || string.IsNullOrEmpty(value))
-                return TextCommandResult.Error("Usage: /handwork config set <knapping|clayforming|smithing> <manual|autointerval|interval|auto> <value>  or  /handwork config set panning interval <value>");
+                return TextCommandResult.Error("Usage: /handwork config set <knapping|clayforming|smithing> <manual|autointerval|interval|auto> <value>  or  /handwork config set <panning|chiseling> interval <value>");
 
-            if (systemName == "panning")
+            if (systemName is "panning" or "chiseling")
             {
                 if (key != "interval")
-                    return TextCommandResult.Error("Panning only supports the 'interval' key (e.g. /handwork config set panning interval 1000).");
-                if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float panMs) || float.IsNaN(panMs) || float.IsInfinity(panMs))
-                    return TextCommandResult.Error("Interval must be a number of milliseconds (e.g. 4000 or 1000).");
-                panMs = Math.Clamp(panMs, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
-                ApplyServerConfigMutation(cfg => cfg.Panning.IntervalMilliseconds = panMs);
+                    return TextCommandResult.Error($"{systemName} only supports the 'interval' key (e.g. /handwork config set {systemName} interval 250).");
+                if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float singleMs) || float.IsNaN(singleMs) || float.IsInfinity(singleMs))
+                    return TextCommandResult.Error("Interval must be a number of milliseconds (e.g. 4000 or 250).");
+                singleMs = Math.Clamp(singleMs, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
+                if (systemName == "panning")
+                    ApplyServerConfigMutation(cfg => cfg.Panning.IntervalMilliseconds = singleMs);
+                else
+                    ApplyServerConfigMutation(cfg => cfg.Chiseling.IntervalMilliseconds = singleMs);
                 return TextCommandResult.Success("Config updated.\n" + DescribeConfig(ServerConfig));
             }
 
@@ -207,6 +211,7 @@ public partial class HandworkModSystem
         "clayforming" or "clay" => "clayforming",
         "smithing" or "smith" or "anvil" => "smithing",
         "panning" or "pan" => "panning",
+        "chiseling" or "chisel" => "chiseling",
         _ => null
     };
 
@@ -223,7 +228,8 @@ public partial class HandworkModSystem
         $"Knapping: manual={cfg.Knapping.ManualIntervalMilliseconds:0.###}ms auto={cfg.Knapping.AutoIntervalMilliseconds:0.###}ms autoEnabled={cfg.Knapping.AutoEnabled}\n" +
         $"ClayForming: manual={cfg.ClayForming.ManualIntervalMilliseconds:0.###}ms auto={cfg.ClayForming.AutoIntervalMilliseconds:0.###}ms autoEnabled={cfg.ClayForming.AutoEnabled}\n" +
         $"Smithing: manual={cfg.Smithing.ManualIntervalMilliseconds:0.###}ms auto={cfg.Smithing.AutoIntervalMilliseconds:0.###}ms autoEnabled={cfg.Smithing.AutoEnabled}\n" +
-        $"Panning: interval={cfg.Panning.IntervalMilliseconds:0.###}ms";
+        $"Panning: interval={cfg.Panning.IntervalMilliseconds:0.###}ms\n" +
+        $"Chiseling: interval={cfg.Chiseling.IntervalMilliseconds:0.###}ms";
 
     private void ApplyServerConfigMutation(Action<HandworkConfig> mutate)
     {

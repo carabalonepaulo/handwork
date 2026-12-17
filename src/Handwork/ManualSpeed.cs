@@ -52,6 +52,12 @@ internal static class ManualClientPatches
 
         BlockEntity? be = capi.World.BlockAccessor.GetBlockEntity(sel.Position);
         var cfg = HandworkModSystem.ClientConfig;
+        if (be is BlockEntityChisel &&
+            capi.World?.Player?.InventoryManager?.ActiveHotbarSlot?.Itemstack?.Collectible is ItemChisel)
+        {
+            __result = Math.Clamp(cfg.Chiseling.IntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
+            return false;
+        }
         if (be is BlockEntityKnappingSurface)
         {
             __result = Math.Clamp(cfg.Knapping.ManualIntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
@@ -81,12 +87,43 @@ internal static class ManualServerPatches
         PatchType(harmony, api, typeof(BlockEntityKnappingSurface), "knap");
         PatchType(harmony, api, typeof(BlockEntityClayForm), "clay");
         PatchType(harmony, api, typeof(BlockEntityAnvil), "anvil");
+        PatchChiselRateLimit(harmony, api);
         PanningPacing.Patch(harmony, api,
             typeof(ManualServerPatches).GetMethod(nameof(BlockPanStepPrefix), BindingFlags.Static | BindingFlags.NonPublic)!,
             typeof(ManualServerPatches).GetMethod(nameof(BlockPanStopPrefix), BindingFlags.Static | BindingFlags.NonPublic)!);
 #if DEBUG
         PatchAnvilTrace(harmony, api);
 #endif
+    }
+
+    private const int ChiselUseOverPacketId = 1010;
+
+    private static void PatchChiselRateLimit(Harmony harmony, ICoreServerAPI api)
+    {
+        MethodInfo? method = AccessTools.Method(typeof(BlockEntityChisel), "OnReceivedClientPacket",
+            new[] { typeof(IPlayer), typeof(int), typeof(byte[]) });
+        if (method == null)
+        {
+            api.Logger.Warning("[Handwork] BlockEntityChisel.OnReceivedClientPacket not found; chisel rate limit disabled.");
+            return;
+        }
+        harmony.Patch(method, prefix: new HarmonyMethod(typeof(ManualServerPatches), nameof(ChiselPrefix)));
+    }
+
+    private static bool ChiselPrefix(IPlayer player, int packetid)
+    {
+        if (packetid != ChiselUseOverPacketId || player == null) return true;
+        double intervalMs = HandworkModSystem.ServerConfig.Chiseling.IntervalMilliseconds;
+        if (intervalMs <= 0) return true;
+
+        string uid = player.PlayerUID ?? player.PlayerName ?? "?";
+        string key = uid + "|chisel";
+        long now = Environment.TickCount64;
+        long minGap = (long)Math.Max(0, intervalMs * 0.80 - Math.Min(10.0, intervalMs * 0.20));
+        if (LastActionMs.TryGetValue(key, out long last) && now - last < minGap)
+            return false;
+        LastActionMs[key] = now;
+        return true;
     }
 
     private static void BlockPanStepPrefix(ref float secondsUsed)

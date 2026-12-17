@@ -107,8 +107,8 @@ public partial class HandworkModSystem
         if (entity == null) return;
         try
         {
-            entity.TpAnimManager.OnStartAnimation += HammerAnimationHandler;
-            entity.SelfFpAnimManager.OnStartAnimation += HammerAnimationHandler;
+            entity.TpAnimManager.OnStartAnimation += HeldToolAnimationHandler;
+            entity.SelfFpAnimManager.OnStartAnimation += HeldToolAnimationHandler;
             _hookedPlayerEntity = entity;
         }
         catch (Exception e)
@@ -122,14 +122,14 @@ public partial class HandworkModSystem
         if (_hookedPlayerEntity == null) return;
         try
         {
-            _hookedPlayerEntity.TpAnimManager.OnStartAnimation -= HammerAnimationHandler;
-            _hookedPlayerEntity.SelfFpAnimManager.OnStartAnimation -= HammerAnimationHandler;
+            _hookedPlayerEntity.TpAnimManager.OnStartAnimation -= HeldToolAnimationHandler;
+            _hookedPlayerEntity.SelfFpAnimManager.OnStartAnimation -= HeldToolAnimationHandler;
         }
         catch { }
         _hookedPlayerEntity = null;
     }
 
-    private bool HammerAnimationHandler(ref AnimationMetaData animationMeta, ref EnumHandling handling)
+    private bool HeldToolAnimationHandler(ref AnimationMetaData animationMeta, ref EnumHandling handling)
     {
         if (_inAutoFx) return true;
         try
@@ -137,30 +137,55 @@ public partial class HandworkModSystem
             string? code = animationMeta.Code;
             string? anim = animationMeta.Animation;
             if (code == null || anim == null) return true;
-            // Anvil hammering uses the hammer item's heldTpHitAnimation ("smithingwide" / "-fp").
-            // "hammerhit" is only used when a hammer attacks an entity, kept for completeness.
-            if (!code.StartsWith("smithingwide", StringComparison.OrdinalIgnoreCase) &&
-                !anim.StartsWith("smithingwide", StringComparison.OrdinalIgnoreCase) &&
-                !code.StartsWith("hammerhit", StringComparison.OrdinalIgnoreCase) &&
-                !anim.StartsWith("hammerhit", StringComparison.OrdinalIgnoreCase))
-                return true;
+
+            bool isHammer =
+                code.StartsWith("smithingwide", StringComparison.OrdinalIgnoreCase) ||
+                anim.StartsWith("smithingwide", StringComparison.OrdinalIgnoreCase) ||
+                code.StartsWith("hammerhit", StringComparison.OrdinalIgnoreCase) ||
+                anim.StartsWith("hammerhit", StringComparison.OrdinalIgnoreCase);
+            bool isChisel =
+                code.StartsWith("chiselhit", StringComparison.OrdinalIgnoreCase) ||
+                anim.StartsWith("chiselhit", StringComparison.OrdinalIgnoreCase);
+            if (!isHammer && !isChisel) return true;
 
             var capi = ClientApi;
             BlockSelection? sel = capi?.World?.Player?.CurrentBlockSelection;
             if (sel?.Position == null) return true;
-            if (capi!.World.BlockAccessor.GetBlockEntity(sel.Position) is not BlockEntityAnvil)
-                return true;
+            BlockEntity? be = capi!.World.BlockAccessor.GetBlockEntity(sel.Position);
+            if (isHammer && be is not BlockEntityAnvil) return true;
+            if (isChisel && be is not BlockEntityChisel) return true;
 
-            float interval = Math.Clamp(ClientConfig.Smithing.ManualIntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
             float baseSpeed = animationMeta.AnimationSpeed;
             if (baseSpeed <= 0f) return true;
-            // smithingwide/hammerhit have 30 frames played at 30 fps * AnimationSpeed:
-            // duration = 1 / speed. Setting speed = 1 / interval matches the configured delay.
-            float baseDuration = 1f / baseSpeed;
-            if (interval < baseDuration - 0.001f)
+
+            if (isHammer)
+            {
+                float interval = Math.Clamp(ClientConfig.Smithing.ManualIntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
+                // smithingwide/hammerhit have 30 frames played at 30 fps * AnimationSpeed:
+                // duration = 1 / speed. Setting speed = 1 / interval matches the configured delay.
+                float baseDuration = 1f / baseSpeed;
+                if (interval < baseDuration - 0.001f)
+                {
+                    var clone = animationMeta.Clone();
+                    clone.AnimationSpeed = 1f / interval;
+                    animationMeta = clone;
+                }
+                return true;
+            }
+
+            // chiselhit / chiselhit-fp: 13-frame looping swing played at 30 fps * AnimationSpeed.
+            // Only speed it up when the configured reach interval is faster than the vanilla
+            // 250 ms repeat delay; cycle duration then matches the configured interval.
+            float intervalMs = Math.Clamp(ClientConfig.Chiseling.IntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
+            if (intervalMs >= 250f) return true;
+            const float chiselFrames = 13f;
+            const float frameRate = 30f;
+            float chiselDuration = chiselFrames / frameRate / baseSpeed;
+            float wanted = intervalMs / 1000f;
+            if (wanted < chiselDuration - 0.0005f)
             {
                 var clone = animationMeta.Clone();
-                clone.AnimationSpeed = 1f / interval;
+                clone.AnimationSpeed = (chiselFrames / frameRate) / wanted;
                 animationMeta = clone;
             }
         }

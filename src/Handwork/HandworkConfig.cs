@@ -61,6 +61,13 @@ public sealed class PanningConfig
     public float IntervalMilliseconds { get; set; } = 4000f;
 }
 
+public sealed class ChiselingConfig
+{
+    [Description("Interval in milliseconds between chisel voxel operations while holding a mouse button (vanilla: 250).")]
+    [DefaultValue(250f)]
+    public float IntervalMilliseconds { get; set; } = 250f;
+}
+
 /// <summary>
 /// Flat settings object for ConfigLib: ConfigLib 1.13's managed-config schema only reflects
 /// top-level primitive members (nested section objects are ignored and show an empty screen).
@@ -108,6 +115,10 @@ public sealed class HandworkConfigFlat
     [DefaultValue(4000f)]
     public float PanningIntervalMilliseconds { get; set; } = 4000f;
 
+    [Description("Interval in milliseconds between chisel voxel operations while holding a mouse button (vanilla: 250).")]
+    [DefaultValue(250f)]
+    public float ChiselingIntervalMilliseconds { get; set; } = 250f;
+
     public static HandworkConfigFlat FromNested(HandworkConfig c) => new()
     {
         KnappingManualIntervalMilliseconds = c.Knapping.ManualIntervalMilliseconds,
@@ -119,7 +130,8 @@ public sealed class HandworkConfigFlat
         SmithingManualIntervalMilliseconds = c.Smithing.ManualIntervalMilliseconds,
         SmithingAutoIntervalMilliseconds = c.Smithing.AutoIntervalMilliseconds,
         SmithingAutoEnabled = c.Smithing.AutoEnabled,
-        PanningIntervalMilliseconds = c.Panning.IntervalMilliseconds
+        PanningIntervalMilliseconds = c.Panning.IntervalMilliseconds,
+        ChiselingIntervalMilliseconds = c.Chiseling.IntervalMilliseconds
     };
 
     public void CopyFromNested(HandworkConfig c)
@@ -134,6 +146,7 @@ public sealed class HandworkConfigFlat
         SmithingAutoIntervalMilliseconds = c.Smithing.AutoIntervalMilliseconds;
         SmithingAutoEnabled = c.Smithing.AutoEnabled;
         PanningIntervalMilliseconds = c.Panning.IntervalMilliseconds;
+        ChiselingIntervalMilliseconds = c.Chiseling.IntervalMilliseconds;
     }
 
     public HandworkConfig ToNested() => new()
@@ -159,6 +172,10 @@ public sealed class HandworkConfigFlat
         Panning = new PanningConfig
         {
             IntervalMilliseconds = PanningIntervalMilliseconds
+        },
+        Chiseling = new ChiselingConfig
+        {
+            IntervalMilliseconds = ChiselingIntervalMilliseconds
         }
     };
 }
@@ -169,6 +186,7 @@ public sealed class HandworkConfig
     public ClayFormingConfig ClayForming { get; set; } = new();
     public SmithingConfig Smithing { get; set; } = new();
     public PanningConfig Panning { get; set; } = new();
+    public ChiselingConfig Chiseling { get; set; } = new();
 
     public HandworkConfig Clone() => new()
     {
@@ -193,6 +211,10 @@ public sealed class HandworkConfig
         Panning = new PanningConfig
         {
             IntervalMilliseconds = Panning.IntervalMilliseconds
+        },
+        Chiseling = new ChiselingConfig
+        {
+            IntervalMilliseconds = Chiseling.IntervalMilliseconds
         }
     };
 
@@ -208,6 +230,7 @@ public sealed class HandworkConfig
         Smithing.AutoIntervalMilliseconds = other.Smithing.AutoIntervalMilliseconds;
         Smithing.AutoEnabled = other.Smithing.AutoEnabled;
         Panning.IntervalMilliseconds = other.Panning.IntervalMilliseconds;
+        Chiseling.IntervalMilliseconds = other.Chiseling.IntervalMilliseconds;
     }
 
     /// <summary>Clamp invalid values loaded from disk/old/malformed config. Returns true if anything changed.</summary>
@@ -218,6 +241,7 @@ public sealed class HandworkConfig
         if (ClayForming == null) { ClayForming = new(); changed = true; }
         if (Smithing == null) { Smithing = new(); changed = true; }
         if (Panning == null) { Panning = new(); changed = true; }
+        if (Chiseling == null) { Chiseling = new(); changed = true; }
 
         changed |= NormalizePair(Knapping.ManualIntervalMilliseconds, Knapping.AutoIntervalMilliseconds, 25f,
             (m, a) => { Knapping.ManualIntervalMilliseconds = m; Knapping.AutoIntervalMilliseconds = a; });
@@ -227,6 +251,8 @@ public sealed class HandworkConfig
             (m, a) => { Smithing.ManualIntervalMilliseconds = m; Smithing.AutoIntervalMilliseconds = a; });
         changed |= NormalizeSingle(Panning.IntervalMilliseconds, 4000f,
             v => Panning.IntervalMilliseconds = v);
+        changed |= NormalizeSingle(Chiseling.IntervalMilliseconds, 250f,
+            v => Chiseling.IntervalMilliseconds = v);
         return changed;
     }
 

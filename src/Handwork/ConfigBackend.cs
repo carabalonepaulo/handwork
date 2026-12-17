@@ -215,6 +215,7 @@ internal sealed class ConfigBackend
             SetSettingValue(cfg, "SmithingAutoIntervalMilliseconds", config.Smithing.AutoIntervalMilliseconds);
             SetSettingValue(cfg, "SmithingAutoEnabled", config.Smithing.AutoEnabled);
             SetSettingValue(cfg, "PanningIntervalMilliseconds", config.Panning.IntervalMilliseconds);
+            SetSettingValue(cfg, "ChiselingIntervalMilliseconds", config.Chiseling.IntervalMilliseconds);
             return;
         }
 
@@ -228,6 +229,7 @@ internal sealed class ConfigBackend
         SetSettingValue(cfg, "Smithing/AutoIntervalMilliseconds", config.Smithing.AutoIntervalMilliseconds);
         SetSettingValue(cfg, "Smithing/AutoEnabled", config.Smithing.AutoEnabled);
         SetSettingValue(cfg, "Panning/IntervalMilliseconds", config.Panning.IntervalMilliseconds);
+        SetSettingValue(cfg, "Chiseling/IntervalMilliseconds", config.Chiseling.IntervalMilliseconds);
     }
 
     /// <summary>Update the config manager's settings from our canonical config and save its file.</summary>

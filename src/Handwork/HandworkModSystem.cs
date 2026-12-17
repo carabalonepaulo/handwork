@@ -151,7 +151,8 @@ public partial class HandworkModSystem : ModSystem
                     SmithingManualMs = Config.Smithing.ManualIntervalMilliseconds,
                     SmithingAutoMs = Config.Smithing.AutoIntervalMilliseconds,
                     SmithingAuto = Config.Smithing.AutoEnabled,
-                    PanningMs = Config.Panning.IntervalMilliseconds
+                    PanningMs = Config.Panning.IntervalMilliseconds,
+                    ChiselingMs = Config.Chiseling.IntervalMilliseconds
                 });
             }
             catch (Exception e)
@@ -171,7 +172,8 @@ public partial class HandworkModSystem : ModSystem
         Config.Smithing.ManualIntervalMilliseconds == ClientConfig.Smithing.ManualIntervalMilliseconds &&
         Config.Smithing.AutoIntervalMilliseconds == ClientConfig.Smithing.AutoIntervalMilliseconds &&
         Config.Smithing.AutoEnabled == ClientConfig.Smithing.AutoEnabled &&
-        Config.Panning.IntervalMilliseconds == ClientConfig.Panning.IntervalMilliseconds;
+        Config.Panning.IntervalMilliseconds == ClientConfig.Panning.IntervalMilliseconds &&
+        Config.Chiseling.IntervalMilliseconds == ClientConfig.Chiseling.IntervalMilliseconds;
 
     private void OnConfigChangeRequestPacket(IServerPlayer player, ConfigChangeRequestPacket packet)
     {
@@ -201,6 +203,10 @@ public partial class HandworkModSystem : ModSystem
             Panning = new PanningConfig
             {
                 IntervalMilliseconds = packet.PanningMs
+            },
+            Chiseling = new ChiselingConfig
+            {
+                IntervalMilliseconds = packet.ChiselingMs
             }
         };
         incoming.Normalize();
@@ -213,7 +219,8 @@ public partial class HandworkModSystem : ModSystem
             incoming.Smithing.ManualIntervalMilliseconds == ServerConfig.Smithing.ManualIntervalMilliseconds &&
             incoming.Smithing.AutoIntervalMilliseconds == ServerConfig.Smithing.AutoIntervalMilliseconds &&
             incoming.Smithing.AutoEnabled == ServerConfig.Smithing.AutoEnabled &&
-            incoming.Panning.IntervalMilliseconds == ServerConfig.Panning.IntervalMilliseconds)
+            incoming.Panning.IntervalMilliseconds == ServerConfig.Panning.IntervalMilliseconds &&
+            incoming.Chiseling.IntervalMilliseconds == ServerConfig.Chiseling.IntervalMilliseconds)
             return;
 
         ApplyServerConfigMutation(cfg => cfg.CopyFrom(incoming));
@@ -236,7 +243,8 @@ public partial class HandworkModSystem : ModSystem
         SmithingManualMs = ServerConfig.Smithing.ManualIntervalMilliseconds,
         SmithingAutoMs = ServerConfig.Smithing.AutoIntervalMilliseconds,
         SmithingAuto = ServerConfig.Smithing.AutoEnabled,
-        PanningMs = ServerConfig.Panning.IntervalMilliseconds
+        PanningMs = ServerConfig.Panning.IntervalMilliseconds,
+        ChiselingMs = ServerConfig.Chiseling.IntervalMilliseconds
     };
 
     private void BumpAndBroadcast()
@@ -283,6 +291,10 @@ public partial class HandworkModSystem : ModSystem
             Panning = new PanningConfig
             {
                 IntervalMilliseconds = packet.PanningMs
+            },
+            Chiseling = new ChiselingConfig
+            {
+                IntervalMilliseconds = packet.ChiselingMs
             }
         };
         ClientConfig.Normalize();
