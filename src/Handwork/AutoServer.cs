@@ -182,6 +182,7 @@ public partial class HandworkModSystem
         }
 
         var step = s.Plan.Knapping[s.StepIndex++];
+        ManualServerPatches.BeginAutoStep();
         try
         {
             KnapOnUseOver.Invoke(ks, new object[]
@@ -197,6 +198,10 @@ public partial class HandworkModSystem
             Api?.Logger.Warning("[Handwork] Knapping auto step failed: {0}", e.InnerException?.Message ?? e.Message);
             StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
             return;
+        }
+        finally
+        {
+            ManualServerPatches.EndAutoStep();
         }
 
         SendAutoFx(s, 0, step.Voxel.X, 0, step.Voxel.Z, 0, false);
@@ -270,6 +275,7 @@ public partial class HandworkModSystem
         var attrs = slot.Itemstack!.Attributes;
         bool hadToolMode = attrs.HasAttribute("toolMode");
         int oldToolMode = attrs.GetInt("toolMode");
+        ManualServerPatches.BeginAutoStep();
         try
         {
             attrs.SetInt("toolMode", 0); // auto always uses 1x1 exact edits
@@ -277,6 +283,7 @@ public partial class HandworkModSystem
         }
         finally
         {
+            ManualServerPatches.EndAutoStep();
             if (hadToolMode) attrs.SetInt("toolMode", oldToolMode);
             else attrs.RemoveAttribute("toolMode");
         }
@@ -372,6 +379,7 @@ public partial class HandworkModSystem
         var attrs = slot.Itemstack!.Attributes;
         bool hadToolMode = attrs.HasAttribute("toolMode");
         int oldToolMode = attrs.GetInt("toolMode");
+        ManualServerPatches.BeginAutoStep();
         try
         {
             attrs.SetInt("toolMode", mode);
@@ -390,6 +398,7 @@ public partial class HandworkModSystem
         }
         finally
         {
+            ManualServerPatches.EndAutoStep();
             if (slot.Itemstack != null)
             {
                 var a = slot.Itemstack.Attributes;

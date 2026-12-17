@@ -23,7 +23,14 @@ internal static class ManualClientPatches
         }
         else
         {
-            harmony.Patch(method, prefix: new HarmonyMethod(typeof(ManualClientPatches), nameof(BuildRepeatDelayPrefix)));
+            try
+            {
+                harmony.Patch(method, prefix: new HarmonyMethod(typeof(ManualClientPatches), nameof(BuildRepeatDelayPrefix)));
+            }
+            catch (Exception e)
+            {
+                api.Logger.Warning("[Handwork] Could not patch BuildRepeatDelay: {0}", e.Message);
+            }
         }
 
         PanningPacing.Patch(harmony, api,
@@ -79,43 +86,99 @@ internal static class ManualClientPatches
 
 internal static class ManualServerPatches
 {
-    private const int OnUserOverPacketId = 1002;
     private static readonly Dictionary<string, long> LastActionMs = new();
+    private static int _suppressRateLimit;
 
     public static void Apply(Harmony harmony, ICoreServerAPI api)
     {
-        PatchType(harmony, api, typeof(BlockEntityKnappingSurface), "knap");
-        PatchType(harmony, api, typeof(BlockEntityClayForm), "clay");
-        PatchType(harmony, api, typeof(BlockEntityAnvil), "anvil");
+        PatchOnUseOver(harmony, api, typeof(BlockEntityKnappingSurface), "knap");
+        PatchOnUseOver(harmony, api, typeof(BlockEntityClayForm), "clay");
+        PatchOnUseOver(harmony, api, typeof(BlockEntityAnvil), "anvil");
         PatchChiselRateLimit(harmony, api);
         PanningPacing.Patch(harmony, api,
             typeof(ManualServerPatches).GetMethod(nameof(BlockPanStepPrefix), BindingFlags.Static | BindingFlags.NonPublic)!,
             typeof(ManualServerPatches).GetMethod(nameof(BlockPanStopPrefix), BindingFlags.Static | BindingFlags.NonPublic)!);
     }
 
-    private const int ChiselUseOverPacketId = 1010;
+    internal static void BeginAutoStep() => _suppressRateLimit++;
+
+    internal static void EndAutoStep()
+    {
+        if (_suppressRateLimit > 0) _suppressRateLimit--;
+    }
+
+    private static void PatchOnUseOver(Harmony harmony, ICoreServerAPI api, Type type, string kind)
+    {
+        try
+        {
+            KindByType[type] = kind;
+            MethodInfo? method = type == typeof(BlockEntityAnvil)
+                ? AccessTools.Method(type, "OnUseOver", new[] { typeof(IPlayer), typeof(Vec3i), typeof(BlockSelection) })
+                : AccessTools.Method(type, "OnUseOver", new[] { typeof(IPlayer), typeof(Vec3i), typeof(BlockFacing), typeof(bool) });
+            if (method == null)
+            {
+                api.Logger.Warning("[Handwork] {0}.OnUseOver not found; manual rate limit disabled for it.", type.Name);
+                return;
+            }
+            MethodInfo prefix = typeof(ManualServerPatches).GetMethod(nameof(OnUseOverPrefix), BindingFlags.Static | BindingFlags.NonPublic)!;
+            harmony.Patch(method, prefix: new HarmonyMethod(prefix));
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch {0}: {1}", type.Name, e.Message);
+        }
+    }
 
     private static void PatchChiselRateLimit(Harmony harmony, ICoreServerAPI api)
     {
-        MethodInfo? method = AccessTools.Method(typeof(BlockEntityChisel), "OnReceivedClientPacket",
-            new[] { typeof(IPlayer), typeof(int), typeof(byte[]) });
-        if (method == null)
+        try
         {
-            api.Logger.Warning("[Handwork] BlockEntityChisel.OnReceivedClientPacket not found; chisel rate limit disabled.");
-            return;
+            MethodInfo? method = AccessTools.Method(typeof(BlockEntityChisel), "UpdateVoxel",
+                new[] { typeof(IPlayer), typeof(ItemSlot), typeof(Vec3i), typeof(BlockFacing), typeof(bool) });
+            if (method == null)
+            {
+                api.Logger.Warning("[Handwork] BlockEntityChisel.UpdateVoxel not found; chisel rate limit disabled.");
+                return;
+            }
+            MethodInfo prefix = typeof(ManualServerPatches).GetMethod(nameof(ChiselPrefix), BindingFlags.Static | BindingFlags.NonPublic)!;
+            harmony.Patch(method, prefix: new HarmonyMethod(prefix));
         }
-        harmony.Patch(method, prefix: new HarmonyMethod(typeof(ManualServerPatches), nameof(ChiselPrefix)));
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch BlockEntityChisel: {0}", e.Message);
+        }
     }
 
-    private static bool ChiselPrefix(IPlayer player, int packetid)
-    {
-        if (packetid != ChiselUseOverPacketId || player == null) return true;
-        double intervalMs = HandworkModSystem.ServerConfig.Chiseling.IntervalMilliseconds;
-        if (intervalMs <= 0) return true;
+    private static readonly Dictionary<Type, string> KindByType = new();
 
+    private static bool OnUseOverPrefix(object __instance, IPlayer byPlayer)
+    {
+        if (_suppressRateLimit > 0 || byPlayer == null) return true;
+        string kind = KindByType.TryGetValue(__instance.GetType(), out var k) ? k : "other";
+        double intervalMs = kind switch
+        {
+            "knap" => HandworkModSystem.ServerConfig.Knapping.ManualIntervalMilliseconds,
+            "clay" => HandworkModSystem.ServerConfig.ClayForming.ManualIntervalMilliseconds,
+            "anvil" => HandworkModSystem.ServerConfig.Smithing.ManualIntervalMilliseconds,
+            _ => 0
+        };
+        return RateLimit(byPlayer, kind, intervalMs);
+    }
+
+    private static bool ChiselPrefix(IPlayer byPlayer)
+    {
+        if (_suppressRateLimit > 0 || byPlayer == null) return true;
+        double intervalMs = HandworkModSystem.ServerConfig.Chiseling.IntervalMilliseconds;
+        return RateLimit(byPlayer, "chisel", intervalMs);
+    }
+
+    private static bool RateLimit(IPlayer player, string kind, double intervalMs)
+    {
+        if (intervalMs <= 0) return true;
         string uid = player.PlayerUID ?? player.PlayerName ?? "?";
-        string key = uid + "|chisel";
+        string key = uid + "|" + kind;
         long now = Environment.TickCount64;
+        // Small tolerance for network/tick jitter; still rejects meaningful spam.
         long minGap = (long)Math.Max(0, intervalMs * 0.80 - Math.Min(10.0, intervalMs * 0.20));
         if (LastActionMs.TryGetValue(key, out long last) && now - last < minGap)
             return false;
@@ -131,51 +194,6 @@ internal static class ManualServerPatches
     private static void BlockPanStopPrefix(ref float secondsUsed)
     {
         secondsUsed *= PanningPacing.ScaleFor(HandworkModSystem.ServerConfig.Panning.IntervalMilliseconds);
-    }
-
-    private static void PatchType(Harmony harmony, ICoreServerAPI api, Type type, string kind)
-    {
-        // Mark which kind each BE is via a wrapper prefix per type; use separate prefix methods
-        // through a per-type patch data dictionary keyed by a generated type name.
-        KindByType[type] = kind;
-        MethodInfo? method = AccessTools.Method(type, "OnReceivedClientPacket",
-            new[] { typeof(IPlayer), typeof(int), typeof(byte[]) });
-        if (method == null)
-        {
-            api.Logger.Warning("[Handwork] {0}.OnReceivedClientPacket not found; manual rate limit disabled for it.", type.Name);
-            return;
-        }
-
-        MethodInfo prefix = typeof(ManualServerPatches).GetMethod(nameof(Prefix), BindingFlags.Static | BindingFlags.NonPublic)!;
-        harmony.Patch(method, prefix: new HarmonyMethod(prefix));
-    }
-
-    private static readonly Dictionary<Type, string> KindByType = new();
-
-    private static bool Prefix(object __instance, IPlayer player, int packetid)
-    {
-        if (packetid != OnUserOverPacketId) return true;
-        if (player == null) return true;
-
-        string kind = KindByType.TryGetValue(__instance.GetType(), out var k) ? k : "other";
-        double intervalMs = kind switch
-        {
-            "knap" => HandworkModSystem.ServerConfig.Knapping.ManualIntervalMilliseconds,
-            "clay" => HandworkModSystem.ServerConfig.ClayForming.ManualIntervalMilliseconds,
-            "anvil" => HandworkModSystem.ServerConfig.Smithing.ManualIntervalMilliseconds,
-            _ => 0
-        };
-        if (intervalMs <= 0) return true;
-
-        string uid = player.PlayerUID ?? player.PlayerName ?? "?";
-        string key = uid + "|" + kind;
-        long now = Environment.TickCount64;
-        // Small tolerance for network/tick jitter; still rejects meaningful spam.
-        long minGap = (long)Math.Max(0, intervalMs * 0.80 - Math.Min(10.0, intervalMs * 0.20));
-        if (LastActionMs.TryGetValue(key, out long last) && now - last < minGap)
-            return false;
-        LastActionMs[key] = now;
-        return true;
     }
 
     public static void ResetPlayer(string? uid)
@@ -208,7 +226,14 @@ internal static class PanningPacing
             api.Logger.Warning("[Handwork] BlockPan held-use methods not found; panning pace control disabled.");
             return;
         }
-        harmony.Patch(step, prefix: new HarmonyMethod(stepPrefix));
-        harmony.Patch(stop, prefix: new HarmonyMethod(stopPrefix));
+        try
+        {
+            harmony.Patch(step, prefix: new HarmonyMethod(stepPrefix));
+            harmony.Patch(stop, prefix: new HarmonyMethod(stopPrefix));
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch BlockPan held-use methods: {0}", e.Message);
+        }
     }
 }
