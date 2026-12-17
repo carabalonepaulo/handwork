@@ -1,4 +1,4 @@
-﻿namespace Handwork.Solver.Tests;
+namespace Handwork.Solver.Tests;
 
 public class BloomTests
 {
@@ -62,5 +62,3 @@ public class BloomTests
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 }
-
-

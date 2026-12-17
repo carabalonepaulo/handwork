@@ -1,4 +1,4 @@
-﻿namespace Handwork.Solver.Tests;
+namespace Handwork.Solver.Tests;
 public class KnappingOptimalityTests
 {
     [Fact]

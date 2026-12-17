@@ -1,4 +1,4 @@
-﻿{
+{
   "type": "code",
   "modid": "handwork",
   "name": "Handwork",
@@ -13,11 +13,3 @@
   "requiredOnServer": true,
   "networkVersion": "1.8.0"
 }
-
-
-
-
-
-
-
-

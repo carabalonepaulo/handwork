@@ -32,7 +32,6 @@ public sealed class AnvilSolverOptions
     public bool EnableAddIngot { get; init; } = true;
     public int MaxIngotAdds { get; init; } = 8;
     public int MaxSourceTries { get; init; } = 24;
-    public Action<string>? Trace { get; init; }
 }
 
 public sealed class AnvilPlanInfo
@@ -202,11 +201,7 @@ public static class AnvilSolver
         var backup = state.Clone();
         int planStart = plan.Count;
         if (TryLayeredGreedy(state, target, targetCount, plan, opt, sw, ct))
-        {
-            opt.Trace?.Invoke("macro: layered greedy solved");
             return true;
-        }
-        opt.Trace?.Invoke("macro: layered greedy failed, falling back to legacy");
 
         CopyState(backup, state);
         if (plan.Count > planStart)
@@ -297,11 +292,7 @@ public static class AnvilSolver
 
                 // Still stuck: add one ingot if the footprint has room.
                 if (!TryAddIngotStep(state, targetCount, plan, opt))
-                {
-                    opt.Trace?.Invoke($"layered: stuck layer={layer} holes={holes.Count} metal={state.CountMetal()} steps={plan.Count} adds={plan.Count(s => s.Kind == AnvilActionKind.AddIngot)}");
                     return false;
-                }
-                opt.Trace?.Invoke($"layered: add ingot at layer={layer} holes={holes.Count} metal={state.CountMetal()} adds={plan.Count(s => s.Kind == AnvilActionKind.AddIngot)}");
             }
         }
 
@@ -1154,14 +1145,6 @@ public static class AnvilSolver
                 }
             }
             foreach (var node in beam) visited.Add(node.State);
-
-            if (opt.Trace != null && (depth < 30 || depth % 5 == 0))
-            {
-                var b0 = beam[0].State;
-                int m0 = AnvilRules.CountMissing(b0, target);
-                int e0 = AnvilRules.CountExtra(b0, target);
-                opt.Trace($"macro-beam depth={depth + 1} next={nextDict.Count} beam={beam.Count} best={beam[0].Score} miss={m0} extra={e0} metal={b0.CountMetal()} steps={beam[0].Steps.Count} elapsed={sw.ElapsedMilliseconds}ms");
-            }
 
             if (sw.ElapsedMilliseconds > timeBudgetMs) return null;
         }

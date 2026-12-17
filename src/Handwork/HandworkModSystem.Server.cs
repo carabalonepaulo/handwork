@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using HarmonyLib;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
@@ -256,9 +256,3 @@ public partial class HandworkModSystem
         }
     }
 }
-
-
-
-
-
-

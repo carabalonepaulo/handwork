@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using Newtonsoft.Json.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Datastructures;
@@ -279,6 +279,3 @@ internal sealed class ConfigBackend
         }
     }
 }
-
-
-

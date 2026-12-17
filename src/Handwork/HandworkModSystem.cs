@@ -1,4 +1,4 @@
-﻿using Vintagestory.API.Client;
+using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
@@ -330,7 +330,3 @@ public partial class HandworkModSystem : ModSystem
         base.Dispose();
     }
 }
-
-
-
-

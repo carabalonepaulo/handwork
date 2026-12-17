@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using Handwork.Solver;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
@@ -858,14 +858,3 @@ public partial class HandworkModSystem
         }
     }
 }
-
-
-
-
-
-
-
-
-
-
-

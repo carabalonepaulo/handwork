@@ -196,22 +196,18 @@ public class SolverRecipeTests
     }
 
     [Fact]
-    public void Anvil_IsolatedArrowheads_UseSteppingStoneStagingWithoutExtraIngots()
+    public void Anvil_IsolatedArrowheads_SolveWithoutExtraIngots()
     {
         string file = TestRecipes.Files("smithing").First(f => f.Name == "9arrowhead").File;
         var target = TestRecipes.LoadTargets(file, 6, true)[0].Target;
         Assert.Equal(27, AnvilRules.CountTarget(target));
-        var traces = new List<string>();
         for (int startIngots = 1; startIngots <= 3; startIngots++)
         {
-            traces.Clear();
             var start = AnvilRules.FromIngots(startIngots);
-            var res = AnvilSolver.Solve(start, target,
-                new AnvilSolverOptions { Trace = s => { if (s.StartsWith("macro:")) traces.Add(s); } });
+            var res = AnvilSolver.Solve(start, target);
             Assert.True(res.Solved, $"start={startIngots}: not solved miss={res.Info.MissingAfter} extra={res.Info.ExtraAfter}");
             Assert.DoesNotContain(res.Plan, s => s.Kind == AnvilActionKind.AddIngot);
             Assert.True(AnvilPlanValidator.Validate(start, target, res.Plan, out var error), $"start={startIngots}: {error}");
-            Assert.Contains(traces, t => t.Contains("layered greedy solved"));
         }
     }
 
