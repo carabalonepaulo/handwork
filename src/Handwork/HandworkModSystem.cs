@@ -20,6 +20,8 @@ public partial class HandworkModSystem : ModSystem
     internal ConfigBackend Backend = ConfigBackend.FallbackOnly;
     internal HandworkConfig Config = new();
     private bool _applyingConfig;
+    private bool _clientApplyingConfig;
+    private bool _clientConfigSynced;
     private long _configRevision;
     private IServerNetworkChannel? _serverChannel;
     private IClientNetworkChannel? _clientChannel;
@@ -86,9 +88,11 @@ public partial class HandworkModSystem : ModSystem
                 .RegisterMessageType<AutoStopPacket>()
                 .RegisterMessageType<AutoHeartbeatPacket>()
                 .RegisterMessageType<AutoResultPacket>()
+                .RegisterMessageType<ConfigChangeRequestPacket>()
                 .SetMessageHandler<AutoStartPacket>(OnAutoStartPacket)
                 .SetMessageHandler<AutoStopPacket>(OnAutoStopPacket)
-                .SetMessageHandler<AutoHeartbeatPacket>(OnAutoHeartbeatPacket);
+                .SetMessageHandler<AutoHeartbeatPacket>(OnAutoHeartbeatPacket)
+                .SetMessageHandler<ConfigChangeRequestPacket>(OnConfigChangeRequestPacket);
         }
         else if (api is ICoreClientAPI capi)
         {
@@ -99,6 +103,7 @@ public partial class HandworkModSystem : ModSystem
                 .RegisterMessageType<AutoStopPacket>()
                 .RegisterMessageType<AutoHeartbeatPacket>()
                 .RegisterMessageType<AutoResultPacket>()
+                .RegisterMessageType<ConfigChangeRequestPacket>()
                 .SetMessageHandler<ConfigSnapshotPacket>(OnConfigSnapshot)
                 .SetMessageHandler<AutoResultPacket>(OnAutoResultPacket);
         }
@@ -106,18 +111,77 @@ public partial class HandworkModSystem : ModSystem
 
     private void OnExternalSettingChanged(string code)
     {
-        if (Api?.Side != EnumAppSide.Server) return;
-        if (_applyingConfig) return;
+        if (_applyingConfig || _clientApplyingConfig) return;
 
-        bool changed = Config.Normalize();
-        ServerConfig = Config;
-        if (changed)
+        if (Api?.Side == EnumAppSide.Server)
         {
-            _applyingConfig = true;
-            try { Backend.PushAndSave(Config); }
-            finally { _applyingConfig = false; }
+            bool changed = Config.Normalize();
+            ServerConfig = Config;
+            if (changed)
+            {
+                _applyingConfig = true;
+                try { Backend.PushAndSave(Config); }
+                finally { _applyingConfig = false; }
+            }
+            BumpAndBroadcast();
+            return;
         }
-        BumpAndBroadcast();
+
+        if (Api?.Side == EnumAppSide.Client)
+        {
+            // A settings-screen edit on the client only changes the local ConfigKit/ConfigLib
+            // object. Forward it to the server (which enforces controlserver and remains the
+            // single source of truth) so it takes effect like a command. Skip joins/syncs.
+            if (!_clientConfigSynced || _clientChannel == null) return;
+            if (ConfigMatchesClientRuntime()) return;
+            try
+            {
+                _clientChannel.SendPacket(new ConfigChangeRequestPacket
+                {
+                    KnappingInterval = Config.Knapping.IntervalSeconds,
+                    KnappingAuto = Config.Knapping.AutoEnabled,
+                    ClayFormingInterval = Config.ClayForming.IntervalSeconds,
+                    ClayFormingAuto = Config.ClayForming.AutoEnabled,
+                    SmithingInterval = Config.Smithing.IntervalSeconds,
+                    SmithingAuto = Config.Smithing.AutoEnabled
+                });
+            }
+            catch (Exception e)
+            {
+                Api?.Logger.Warning("[Handwork] Could not send config change: {0}", e.Message);
+            }
+        }
+    }
+
+    private bool ConfigMatchesClientRuntime() =>
+        Config.Knapping.IntervalSeconds == ClientConfig.Knapping.IntervalSeconds &&
+        Config.Knapping.AutoEnabled == ClientConfig.Knapping.AutoEnabled &&
+        Config.ClayForming.IntervalSeconds == ClientConfig.ClayForming.IntervalSeconds &&
+        Config.ClayForming.AutoEnabled == ClientConfig.ClayForming.AutoEnabled &&
+        Config.Smithing.IntervalSeconds == ClientConfig.Smithing.IntervalSeconds &&
+        Config.Smithing.AutoEnabled == ClientConfig.Smithing.AutoEnabled;
+
+    private void OnConfigChangeRequestPacket(IServerPlayer player, ConfigChangeRequestPacket packet)
+    {
+        if (player == null || packet == null) return;
+        if (!player.HasPrivilege(Privilege.controlserver)) return;
+
+        var incoming = new HandworkConfig
+        {
+            Knapping = new KnappingConfig { IntervalSeconds = packet.KnappingInterval, AutoEnabled = packet.KnappingAuto },
+            ClayForming = new ClayFormingConfig { IntervalSeconds = packet.ClayFormingInterval, AutoEnabled = packet.ClayFormingAuto },
+            Smithing = new SmithingConfig { IntervalSeconds = packet.SmithingInterval, AutoEnabled = packet.SmithingAuto }
+        };
+        incoming.Normalize();
+        if (incoming.Knapping.IntervalSeconds == ServerConfig.Knapping.IntervalSeconds &&
+            incoming.Knapping.AutoEnabled == ServerConfig.Knapping.AutoEnabled &&
+            incoming.ClayForming.IntervalSeconds == ServerConfig.ClayForming.IntervalSeconds &&
+            incoming.ClayForming.AutoEnabled == ServerConfig.ClayForming.AutoEnabled &&
+            incoming.Smithing.IntervalSeconds == ServerConfig.Smithing.IntervalSeconds &&
+            incoming.Smithing.AutoEnabled == ServerConfig.Smithing.AutoEnabled)
+            return;
+
+        ApplyServerConfigMutation(cfg => cfg.CopyFrom(incoming));
     }
 
     private void OnExternalConfigSaved()
@@ -164,6 +228,18 @@ public partial class HandworkModSystem : ModSystem
             Smithing = new SmithingConfig { IntervalSeconds = packet.SmithingInterval, AutoEnabled = packet.SmithingAuto }
         };
         ClientConfig.Normalize();
+
+        _clientConfigSynced = true;
+        // Keep the local ConfigKit/configlib settings screen in sync when the server value
+        // changed from a command or another player (guard prevents echoing a request back).
+        _clientApplyingConfig = true;
+        try
+        {
+            Backend.ApplyValuesToExternal(ClientConfig);
+            Config.CopyFrom(ClientConfig);
+        }
+        catch { }
+        finally { _clientApplyingConfig = false; }
     }
 
     private long _clientConfigRevision;

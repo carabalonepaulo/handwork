@@ -166,8 +166,8 @@ internal sealed class ConfigBackend
         }
     }
 
-    /// <summary>Update the config manager's settings from our canonical config and save its file.</summary>
-    public void PushAndSave(HandworkConfig config)
+    /// <summary>Update the config manager's in-memory settings from our canonical config.</summary>
+    public void ApplyValuesToExternal(HandworkConfig config)
     {
         if (!IsExternal) return;
         object? cfg = GetConfigObject();
@@ -179,7 +179,16 @@ internal sealed class ConfigBackend
         SetSettingValue(cfg, "ClayForming/AutoEnabled", config.ClayForming.AutoEnabled);
         SetSettingValue(cfg, "Smithing/IntervalSeconds", config.Smithing.IntervalSeconds);
         SetSettingValue(cfg, "Smithing/AutoEnabled", config.Smithing.AutoEnabled);
+    }
 
+    /// <summary>Update the config manager's settings from our canonical config and save its file.</summary>
+    public void PushAndSave(HandworkConfig config)
+    {
+        if (!IsExternal) return;
+        object? cfg = GetConfigObject();
+        if (cfg == null) return;
+
+        ApplyValuesToExternal(config);
         try
         {
             cfg.GetType().GetMethod("WriteToFile")?.Invoke(cfg, null);

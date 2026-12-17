@@ -47,6 +47,7 @@ public partial class HandworkModSystem
 
     private void OnClientLeaveWorld()
     {
+        _clientConfigSynced = false;
         SendAutoStopIfActive();
         _autoKeyWasDown = false;
         _autoWaitingRelease = false;

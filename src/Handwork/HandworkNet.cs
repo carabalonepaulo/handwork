@@ -15,6 +15,17 @@ public sealed class ConfigSnapshotPacket
 }
 
 [ProtoContract]
+public sealed class ConfigChangeRequestPacket
+{
+    [ProtoMember(1)] public float KnappingInterval { get; set; }
+    [ProtoMember(2)] public bool KnappingAuto { get; set; }
+    [ProtoMember(3)] public float ClayFormingInterval { get; set; }
+    [ProtoMember(4)] public bool ClayFormingAuto { get; set; }
+    [ProtoMember(5)] public float SmithingInterval { get; set; }
+    [ProtoMember(6)] public bool SmithingAuto { get; set; }
+}
+
+[ProtoContract]
 public sealed class AutoStartPacket
 {
     [ProtoMember(1)] public int X { get; set; }
