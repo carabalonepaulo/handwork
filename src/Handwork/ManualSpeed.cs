@@ -26,22 +26,7 @@ internal static class ManualClientPatches
             harmony.Patch(method, prefix: new HarmonyMethod(typeof(ManualClientPatches), nameof(BuildRepeatDelayPrefix)));
         }
 
-        PanningPacing.Patch(harmony, api,
-            typeof(ManualClientPatches).GetMethod(nameof(BlockPanStepPrefix), BindingFlags.Static | BindingFlags.Public)!,
-            typeof(ManualClientPatches).GetMethod(nameof(BlockPanStopPrefix), BindingFlags.Static | BindingFlags.Public)!);
-    }
-
-    // Vanilla panning lasts 4s (client stops held use at 4s, drop threshold 3.4s, effects from
-    // 0.5s). Passing secondsUsed scaled by 4000/configured makes every threshold and the
-    // panning animation/particles run on the configured duration instead.
-    public static void BlockPanStepPrefix(ref float secondsUsed)
-    {
-        secondsUsed *= PanningPacing.ScaleFor(HandworkModSystem.ClientConfig.Panning.IntervalMilliseconds);
-    }
-
-    public static void BlockPanStopPrefix(ref float secondsUsed)
-    {
-        secondsUsed *= PanningPacing.ScaleFor(HandworkModSystem.ClientConfig.Panning.IntervalMilliseconds);
+        PanningPacing.Patch(harmony, api);
     }
 
     private static bool BuildRepeatDelayPrefix(ref float __result)
@@ -96,9 +81,7 @@ internal static class ManualServerPatches
         PatchType(harmony, api, typeof(BlockEntityClayForm), "clay");
         PatchType(harmony, api, typeof(BlockEntityAnvil), "anvil");
         PatchChiselRateLimit(harmony, api);
-        PanningPacing.Patch(harmony, api,
-            typeof(ManualServerPatches).GetMethod(nameof(BlockPanStepPrefix), BindingFlags.Static | BindingFlags.NonPublic)!,
-            typeof(ManualServerPatches).GetMethod(nameof(BlockPanStopPrefix), BindingFlags.Static | BindingFlags.NonPublic)!);
+        PanningPacing.Patch(harmony, api);
     }
 
     private const int ChiselUseOverPacketId = 1010;
@@ -142,16 +125,6 @@ internal static class ManualServerPatches
         if (state.Tokens < 1.0) return false;
         state.Tokens -= 1.0;
         return true;
-    }
-
-    private static void BlockPanStepPrefix(ref float secondsUsed)
-    {
-        secondsUsed *= PanningPacing.ScaleFor(HandworkModSystem.ServerConfig.Panning.IntervalMilliseconds);
-    }
-
-    private static void BlockPanStopPrefix(ref float secondsUsed)
-    {
-        secondsUsed *= PanningPacing.ScaleFor(HandworkModSystem.ServerConfig.Panning.IntervalMilliseconds);
     }
 
     private static void PatchType(Harmony harmony, ICoreServerAPI api, Type type, string kind)
@@ -202,12 +175,16 @@ internal static class ManualServerPatches
 internal static class PanningPacing
 {
     public const float VanillaDurationMs = 4000f;
+    private static bool _patched;
 
     public static float ScaleFor(float configuredMs) =>
         VanillaDurationMs / Math.Clamp(configuredMs, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
 
-    public static void Patch(Harmony harmony, ICoreAPI api, MethodInfo stepPrefix, MethodInfo stopPrefix)
+    public static void Reset() => _patched = false;
+
+    public static void Patch(Harmony harmony, ICoreAPI api)
     {
+        if (_patched) return;
         var args = new[]
         {
             typeof(float), typeof(ItemSlot), typeof(EntityAgent), typeof(BlockSelection), typeof(EntitySelection)
@@ -219,7 +196,36 @@ internal static class PanningPacing
             api.Logger.Warning("[Handwork] BlockPan held-use methods not found; panning pace control disabled.");
             return;
         }
-        harmony.Patch(step, prefix: new HarmonyMethod(stepPrefix));
-        harmony.Patch(stop, prefix: new HarmonyMethod(stopPrefix));
+        try
+        {
+            harmony.Patch(step, prefix: new HarmonyMethod(typeof(PanningPacing), nameof(StepPrefix)));
+            harmony.Patch(stop, prefix: new HarmonyMethod(typeof(PanningPacing), nameof(StopPrefix)));
+            _patched = true;
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch BlockPan held-use methods: {0}", e.Message);
+        }
     }
+
+    // Vanilla panning lasts 4s (client stops held use at 4s, drop threshold 3.4s, effects from
+    // 0.5s). Passing secondsUsed scaled by 4000/configured makes every threshold and the
+    // panning animation/particles run on the configured duration instead. Applied once per
+    // process, choosing the config for the world side making the call.
+    private static bool StepPrefix(ref float secondsUsed, EntityAgent byEntity)
+    {
+        secondsUsed *= ScaleFor(ConfigFor(byEntity).Panning.IntervalMilliseconds);
+        return true;
+    }
+
+    private static bool StopPrefix(ref float secondsUsed, EntityAgent byEntity)
+    {
+        secondsUsed *= ScaleFor(ConfigFor(byEntity).Panning.IntervalMilliseconds);
+        return true;
+    }
+
+    private static HandworkConfig ConfigFor(EntityAgent? byEntity) =>
+        byEntity?.World?.Side == EnumAppSide.Server
+            ? HandworkModSystem.ServerConfig
+            : HandworkModSystem.ClientConfig;
 }

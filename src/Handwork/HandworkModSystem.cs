@@ -318,6 +318,7 @@ public partial class HandworkModSystem : ModSystem
     {
         DisposeServer();
         DisposeClient();
+        PanningPacing.Reset();
         if (Api?.Side == EnumAppSide.Server)
         {
             ServerApi = null;
