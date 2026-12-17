@@ -21,6 +21,7 @@ internal sealed class ConfigBackend
 {
     public ConfigBackendKind Kind { get; }
     private readonly object? _system;
+    private HandworkConfigFlat? _flat;
 
     private ConfigBackend(ConfigBackendKind kind, object? system)
     {
@@ -89,15 +90,32 @@ internal sealed class ConfigBackend
                 return false;
             }
 
+            object externalObject = config;
+            if (Kind == ConfigBackendKind.ConfigLib)
+            {
+                _flat = HandworkConfigFlat.FromNested(config);
+                externalObject = _flat;
+            }
+
             method.Invoke(_system, new object?[]
             {
                 HandworkModSystem.ModId,
-                config,
+                externalObject,
                 HandworkModSystem.ConfigFileName,
                 null,
                 onSettingChanged,
                 onConfigSaved
             });
+
+            if (Kind == ConfigBackendKind.ConfigLib)
+            {
+                // ConfigLib does not assign parsed file values back onto a managed config object
+                // (unlike ConfigKit); pull them through its AssignSettingsValues into our flat object.
+                object? cfg = GetConfigObject();
+                cfg?.GetType().GetMethod("AssignSettingsValues", new[] { typeof(object) })
+                    ?.Invoke(cfg, new object[] { _flat });
+                if (_flat != null) config.CopyFrom(_flat.ToNested());
+            }
             return true;
         }
         catch (Exception e)
@@ -166,12 +184,35 @@ internal sealed class ConfigBackend
         }
     }
 
+    /// <summary>
+    /// Copy settings changed by the external config manager back into our nested config.
+    /// ConfigKit assigns HandworkConfig directly; ConfigLib assigns our flat wrapper object.
+    /// </summary>
+    public void PullExternalInto(HandworkConfig target)
+    {
+        if (Kind == ConfigBackendKind.ConfigLib && _flat != null)
+            target.CopyFrom(_flat.ToNested());
+    }
+
     /// <summary>Update the config manager's in-memory settings from our canonical config.</summary>
     public void ApplyValuesToExternal(HandworkConfig config)
     {
         if (!IsExternal) return;
         object? cfg = GetConfigObject();
         if (cfg == null) return;
+
+        if (Kind == ConfigBackendKind.ConfigLib)
+        {
+            _flat ??= HandworkConfigFlat.FromNested(config);
+            _flat.CopyFromNested(config);
+            SetSettingValue(cfg, "KnappingIntervalSeconds", config.Knapping.IntervalSeconds);
+            SetSettingValue(cfg, "KnappingAutoEnabled", config.Knapping.AutoEnabled);
+            SetSettingValue(cfg, "ClayFormingIntervalSeconds", config.ClayForming.IntervalSeconds);
+            SetSettingValue(cfg, "ClayFormingAutoEnabled", config.ClayForming.AutoEnabled);
+            SetSettingValue(cfg, "SmithingIntervalSeconds", config.Smithing.IntervalSeconds);
+            SetSettingValue(cfg, "SmithingAutoEnabled", config.Smithing.AutoEnabled);
+            return;
+        }
 
         SetSettingValue(cfg, "Knapping/IntervalSeconds", config.Knapping.IntervalSeconds);
         SetSettingValue(cfg, "Knapping/AutoEnabled", config.Knapping.AutoEnabled);
@@ -210,7 +251,16 @@ internal sealed class ConfigBackend
             var read = cfg.GetType().GetMethod("ReadFromFile", Type.EmptyTypes);
             read?.Invoke(cfg, null);
             var assign = cfg.GetType().GetMethod("AssignSettingsValues", new[] { typeof(object) });
-            assign?.Invoke(cfg, new object[] { target });
+            if (Kind == ConfigBackendKind.ConfigLib)
+            {
+                _flat ??= HandworkConfigFlat.FromNested(target);
+                assign?.Invoke(cfg, new object[] { _flat });
+                target.CopyFrom(_flat.ToNested());
+            }
+            else
+            {
+                assign?.Invoke(cfg, new object[] { target });
+            }
             return true;
         }
         catch

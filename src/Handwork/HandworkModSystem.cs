@@ -112,6 +112,7 @@ public partial class HandworkModSystem : ModSystem
     private void OnExternalSettingChanged(string code)
     {
         if (_applyingConfig || _clientApplyingConfig) return;
+        Backend.PullExternalInto(Config);
 
         if (Api?.Side == EnumAppSide.Server)
         {

@@ -39,6 +39,68 @@ public sealed class SmithingConfig
     public bool AutoEnabled { get; set; } = false;
 }
 
+/// <summary>
+/// Flat settings object for ConfigLib: ConfigLib 1.13's managed-config schema only reflects
+/// top-level primitive members (nested section objects are ignored and show an empty screen).
+/// ConfigKit uses the nested HandworkConfig directly.
+/// </summary>
+public sealed class HandworkConfigFlat
+{
+    [Description("Delay in seconds between knapping actions (manual repeats and auto steps).")]
+    [Range(0.01, 5.0)]
+    [DefaultValue(0.025f)]
+    public float KnappingIntervalSeconds { get; set; } = 0.025f;
+
+    [Description("Allow the auto hotkey to perform knapping.")]
+    [DefaultValue(false)]
+    public bool KnappingAutoEnabled { get; set; } = false;
+
+    [Description("Delay in seconds between clay forming actions (manual repeats and auto steps).")]
+    [Range(0.01, 5.0)]
+    [DefaultValue(0.025f)]
+    public float ClayFormingIntervalSeconds { get; set; } = 0.025f;
+
+    [Description("Allow the auto hotkey to perform clay forming.")]
+    [DefaultValue(false)]
+    public bool ClayFormingAutoEnabled { get; set; } = false;
+
+    [Description("Delay in seconds between anvil hammer strikes (manual repeats and auto steps).")]
+    [Range(0.01, 5.0)]
+    [DefaultValue(0.075f)]
+    public float SmithingIntervalSeconds { get; set; } = 0.075f;
+
+    [Description("Allow the auto hotkey to perform anvil smithing.")]
+    [DefaultValue(false)]
+    public bool SmithingAutoEnabled { get; set; } = false;
+
+    public static HandworkConfigFlat FromNested(HandworkConfig c) => new()
+    {
+        KnappingIntervalSeconds = c.Knapping.IntervalSeconds,
+        KnappingAutoEnabled = c.Knapping.AutoEnabled,
+        ClayFormingIntervalSeconds = c.ClayForming.IntervalSeconds,
+        ClayFormingAutoEnabled = c.ClayForming.AutoEnabled,
+        SmithingIntervalSeconds = c.Smithing.IntervalSeconds,
+        SmithingAutoEnabled = c.Smithing.AutoEnabled
+    };
+
+    public void CopyFromNested(HandworkConfig c)
+    {
+        KnappingIntervalSeconds = c.Knapping.IntervalSeconds;
+        KnappingAutoEnabled = c.Knapping.AutoEnabled;
+        ClayFormingIntervalSeconds = c.ClayForming.IntervalSeconds;
+        ClayFormingAutoEnabled = c.ClayForming.AutoEnabled;
+        SmithingIntervalSeconds = c.Smithing.IntervalSeconds;
+        SmithingAutoEnabled = c.Smithing.AutoEnabled;
+    }
+
+    public HandworkConfig ToNested() => new()
+    {
+        Knapping = new KnappingConfig { IntervalSeconds = KnappingIntervalSeconds, AutoEnabled = KnappingAutoEnabled },
+        ClayForming = new ClayFormingConfig { IntervalSeconds = ClayFormingIntervalSeconds, AutoEnabled = ClayFormingAutoEnabled },
+        Smithing = new SmithingConfig { IntervalSeconds = SmithingIntervalSeconds, AutoEnabled = SmithingAutoEnabled }
+    };
+}
+
 public sealed class HandworkConfig
 {
     public KnappingConfig Knapping { get; set; } = new();
