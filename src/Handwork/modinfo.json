@@ -4,7 +4,7 @@
   "name": "Handwork",
   "authors": ["kelaia"],
   "description": "Configurable hand-crafting pace, configurable panning/chiseling timing and server-authoritative auto interaction for knapping, clayforming and anvil smithing.",
-  "version": "0.1.4-pre.4",
+  "version": "0.1.5-pre.4",
   "dependencies": {
     "game": "1.22.0"
   },
