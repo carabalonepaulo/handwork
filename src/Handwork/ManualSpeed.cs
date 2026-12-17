@@ -41,8 +41,21 @@ internal static class ManualClientPatches
     private static bool BuildRepeatDelayPrefix(ref float __result)
     {
         var capi = HandworkModSystem.ClientApi;
-        BlockSelection? sel = capi?.World?.Player?.CurrentBlockSelection;
-        if (capi == null || sel?.Position == null) return true;
+        if (capi == null) return true;
+        BlockSelection? sel = capi.World?.Player?.CurrentBlockSelection;
+
+        // Holding right click with a hoe must not wait for the vanilla 250 ms repeat delay
+        // between held-use cycles; otherwise hoe intervals below 250 ms saturate at 4 blocks/s
+        // and sweeping across soil blocks leaves gaps.
+        var held = capi.World?.Player?.InventoryManager?.ActiveHotbarSlot?.Itemstack?.Collectible;
+        if (held is ItemHoe && capi.Input?.InWorldMouseButton?.Right == true &&
+            sel?.Position != null &&
+            capi.World?.BlockAccessor?.GetBlock(sel.Position)?.Code?.PathStartsWith("soil") == true)
+        {
+            __result = 0f;
+            return false;
+        }
+        if (sel?.Position == null) return true;
 
         BlockEntity? be = capi.World.BlockAccessor.GetBlockEntity(sel.Position);
         var cfg = HandworkModSystem.ClientConfig;
@@ -319,7 +332,11 @@ internal static class ScythePacing
     public static float ScaleFor(float configuredMs) =>
         VanillaCycleMs / Math.Clamp(configuredMs, HandworkLimits.ScytheMinMs, HandworkLimits.IntervalMaxMs);
 
-    public static void Reset() => _patched = false;
+    public static void Reset()
+    {
+        _patched = false;
+        ReleaseIterations.Clear();
+    }
 
     public static void Patch(Harmony harmony, ICoreAPI api)
     {
@@ -340,7 +357,29 @@ internal static class ScythePacing
         {
             api.Logger.Warning("[Handwork] Could not patch PlayerAnimationManager speed helper: {0}", e.Message);
         }
+
+        try
+        {
+            var args = new[] { typeof(float), typeof(ItemSlot), typeof(EntityAgent), typeof(BlockSelection), typeof(EntitySelection) };
+            MethodInfo? step = AccessTools.Method(typeof(ItemScythe), "OnHeldAttackStep", args);
+            if (step != null)
+                harmony.Patch(step, postfix: new HarmonyMethod(typeof(ScythePacing), nameof(OnHeldAttackStepPostfix)));
+            else
+                api.Logger.Warning("[Handwork] ItemScythe.OnHeldAttackStep not found; scythe release stop disabled.");
+
+            MethodInfo? stop = AccessTools.Method(typeof(ItemScythe), "OnHeldAttackStop", args);
+            if (stop != null)
+                harmony.Patch(stop, prefix: new HarmonyMethod(typeof(ScythePacing), nameof(OnHeldAttackStopPrefix)));
+            else
+                api.Logger.Warning("[Handwork] ItemScythe.OnHeldAttackStop not found; scythe stop catch-up disabled.");
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch ItemScythe step/stop: {0}", e.Message);
+        }
     }
+
+    private static readonly Dictionary<long, int> ReleaseIterations = new();
 
     // Both client and server run the scythe held-hit animation; ItemScythe triggers its mow
     // from the animation's CurrentFrame on each side. Scaling the animation speed scales the
@@ -365,6 +404,82 @@ internal static class ScythePacing
         catch
         {
             // Never let animation pacing break combat/held-item handling.
+        }
+    }
+
+    // Vanilla ItemScythe.OnHeldAttackStep returns secondsPassed < 2f on the client and
+    // OnHeldAttackCancel returns false, so a single click / release keeps the attack (and
+    // its looping animation) running for up to 2 seconds. With a fast scythe interval that
+    // performs many extra mows after the mouse is released. While the button is held we keep
+    // vanilla behavior (the 2 s cycle also resets UsingCount); after release we let the
+    // current swing finish (one animation iteration, including its frame-14 mow) and then stop.
+    private static void OnHeldAttackStepPostfix(ItemScythe __instance, ItemSlot slot, EntityAgent byEntity, ref bool __result)
+    {
+        try
+        {
+            if (byEntity?.World?.Side != EnumAppSide.Client) return;
+            if (byEntity.Controls?.LeftMouseDown == true)
+            {
+                ReleaseIterations.Remove(byEntity.EntityId);
+                return;
+            }
+
+            string animCode = slot?.Itemstack?.Collectible?.HeldTpHitAnimation ?? "scythe";
+            RunningAnimation? anim = byEntity.AnimManager?.GetAnimationState(animCode);
+            if (anim == null)
+            {
+                __result = true;
+                return;
+            }
+
+            if (!ReleaseIterations.TryGetValue(byEntity.EntityId, out int releaseIter))
+            {
+                ReleaseIterations[byEntity.EntityId] = anim.Iterations;
+                __result = true;
+                return;
+            }
+
+            if (anim.Iterations != releaseIter)
+            {
+                ReleaseIterations.Remove(byEntity.EntityId);
+                __result = false;
+                return;
+            }
+
+            __result = true;
+        }
+        catch
+        {
+            // Keep vanilla result on unexpected state.
+        }
+    }
+
+    // Multiplayer/late-tick safety: client stops only after its animation completed the swing,
+    // but the server animation can lag a few ticks behind. If the server never crossed frame 14
+    // for that final released swing, apply its mow here so the released click is not lost.
+    private static void OnHeldAttackStopPrefix(ItemScythe __instance, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSelection)
+    {
+        try
+        {
+            if (byEntity?.World?.Side != EnumAppSide.Server || blockSelection == null) return;
+            if (byEntity is not EntityPlayer player || player.ServerControls?.LeftMouseDown == true) return;
+            if (slot?.Itemstack == null) return;
+            if (byEntity.Attributes.GetBool("didPassScytheFrame", false)) return;
+
+            Block block = byEntity.World.BlockAccessor.GetBlock(blockSelection.Position);
+            if (!__instance.CanMultiBreak(block)) return;
+
+            IPlayer? plr = player.Player;
+            byEntity.Attributes.SetBool("didPassScytheFrame", true);
+            byEntity.World.PlaySoundAt(new AssetLocation("sounds/tool/scythe1"), byEntity, plr, true, 16f, 1f);
+            if (plr != null && byEntity.World.Claims.TryAccess(plr, blockSelection.Position, (EnumBlockAccessFlags)1))
+            {
+                __instance.OnBlockBrokenWith(byEntity.World, byEntity, slot, blockSelection, 1f);
+            }
+        }
+        catch
+        {
+            // Never break scythe stop handling.
         }
     }
 }
