@@ -88,7 +88,9 @@ public partial class HandworkModSystem
                 "smithing" => TextCommandResult.Success($"Smithing: manual={ServerConfig.Smithing.ManualIntervalMilliseconds:0.###}ms auto={ServerConfig.Smithing.AutoIntervalMilliseconds:0.###}ms autoEnabled={ServerConfig.Smithing.AutoEnabled}"),
                 "panning" => TextCommandResult.Success($"Panning: interval={ServerConfig.Panning.IntervalMilliseconds:0.###}ms"),
                 "chiseling" => TextCommandResult.Success($"Chiseling: interval={ServerConfig.Chiseling.IntervalMilliseconds:0.###}ms"),
-                _ => TextCommandResult.Error("Unknown system. Use knapping, clayforming, smithing, panning or chiseling.")
+                "hoe" => TextCommandResult.Success($"Hoe: interval={ServerConfig.Hoe.IntervalMilliseconds:0.###}ms"),
+                "scythe" => TextCommandResult.Success($"Scythe: interval={ServerConfig.Scythe.IntervalMilliseconds:0.###}ms"),
+                _ => TextCommandResult.Error("Unknown system. Use knapping, clayforming, smithing, panning, chiseling, hoe or scythe.")
             };
         }
 
@@ -139,9 +141,9 @@ public partial class HandworkModSystem
             systemName = GetSystem(systemName.ToLowerInvariant());
             key = NormalizeKey(key);
             if (systemName == null || key == null || string.IsNullOrEmpty(value))
-                return TextCommandResult.Error("Usage: /handwork config set <knapping|clayforming|smithing> <manual|autointerval|interval|auto> <value>  or  /handwork config set <panning|chiseling> interval <value>");
+                return TextCommandResult.Error("Usage: /handwork config set <knapping|clayforming|smithing> <manual|autointerval|interval|auto> <value>  or  /handwork config set <panning|chiseling|hoe|scythe> interval <value>");
 
-            if (systemName is "panning" or "chiseling")
+            if (systemName is "panning" or "chiseling" or "hoe" or "scythe")
             {
                 if (key != "interval")
                     return TextCommandResult.Error($"{systemName} only supports the 'interval' key (e.g. /handwork config set {systemName} interval 250).");
@@ -150,8 +152,12 @@ public partial class HandworkModSystem
                 singleMs = Math.Clamp(singleMs, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
                 if (systemName == "panning")
                     ApplyServerConfigMutation(cfg => cfg.Panning.IntervalMilliseconds = singleMs);
-                else
+                else if (systemName == "chiseling")
                     ApplyServerConfigMutation(cfg => cfg.Chiseling.IntervalMilliseconds = singleMs);
+                else if (systemName == "hoe")
+                    ApplyServerConfigMutation(cfg => cfg.Hoe.IntervalMilliseconds = singleMs);
+                else
+                    ApplyServerConfigMutation(cfg => cfg.Scythe.IntervalMilliseconds = singleMs);
                 return TextCommandResult.Success("Config updated.\n" + DescribeConfig(ServerConfig));
             }
 
@@ -212,6 +218,8 @@ public partial class HandworkModSystem
         "smithing" or "smith" or "anvil" => "smithing",
         "panning" or "pan" => "panning",
         "chiseling" or "chisel" => "chiseling",
+        "hoe" or "till" or "tilling" => "hoe",
+        "scythe" or "mow" or "mowing" => "scythe",
         _ => null
     };
 
@@ -229,7 +237,9 @@ public partial class HandworkModSystem
         $"ClayForming: manual={cfg.ClayForming.ManualIntervalMilliseconds:0.###}ms auto={cfg.ClayForming.AutoIntervalMilliseconds:0.###}ms autoEnabled={cfg.ClayForming.AutoEnabled}\n" +
         $"Smithing: manual={cfg.Smithing.ManualIntervalMilliseconds:0.###}ms auto={cfg.Smithing.AutoIntervalMilliseconds:0.###}ms autoEnabled={cfg.Smithing.AutoEnabled}\n" +
         $"Panning: interval={cfg.Panning.IntervalMilliseconds:0.###}ms\n" +
-        $"Chiseling: interval={cfg.Chiseling.IntervalMilliseconds:0.###}ms";
+        $"Chiseling: interval={cfg.Chiseling.IntervalMilliseconds:0.###}ms\n" +
+        $"Hoe: interval={cfg.Hoe.IntervalMilliseconds:0.###}ms\n" +
+        $"Scythe: interval={cfg.Scythe.IntervalMilliseconds:0.###}ms";
 
     private void ApplyServerConfigMutation(Action<HandworkConfig> mutate)
     {

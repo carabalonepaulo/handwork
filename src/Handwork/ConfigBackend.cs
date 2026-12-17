@@ -216,6 +216,8 @@ internal sealed class ConfigBackend
             SetSettingValue(cfg, "SmithingAutoEnabled", config.Smithing.AutoEnabled);
             SetSettingValue(cfg, "PanningIntervalMilliseconds", config.Panning.IntervalMilliseconds);
             SetSettingValue(cfg, "ChiselingIntervalMilliseconds", config.Chiseling.IntervalMilliseconds);
+            SetSettingValue(cfg, "HoeIntervalMilliseconds", config.Hoe.IntervalMilliseconds);
+            SetSettingValue(cfg, "ScytheIntervalMilliseconds", config.Scythe.IntervalMilliseconds);
             return;
         }
 
@@ -230,6 +232,8 @@ internal sealed class ConfigBackend
         SetSettingValue(cfg, "Smithing/AutoEnabled", config.Smithing.AutoEnabled);
         SetSettingValue(cfg, "Panning/IntervalMilliseconds", config.Panning.IntervalMilliseconds);
         SetSettingValue(cfg, "Chiseling/IntervalMilliseconds", config.Chiseling.IntervalMilliseconds);
+        SetSettingValue(cfg, "Hoe/IntervalMilliseconds", config.Hoe.IntervalMilliseconds);
+        SetSettingValue(cfg, "Scythe/IntervalMilliseconds", config.Scythe.IntervalMilliseconds);
     }
 
     /// <summary>Update the config manager's settings from our canonical config and save its file.</summary>

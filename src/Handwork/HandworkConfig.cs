@@ -7,6 +7,7 @@ public static class HandworkLimits
     // Fine-grained milliseconds (fractional allowed); UI shows a plain number field for precision.
     public const float IntervalMinMs = 0.1f;
     public const float IntervalMaxMs = 5000f;
+    public const float ScytheMinMs = 150f;
 }
 
 public sealed class KnappingConfig
@@ -68,6 +69,20 @@ public sealed class ChiselingConfig
     public float IntervalMilliseconds { get; set; } = 200f;
 }
 
+public sealed class HoeConfig
+{
+    [Description("Time in milliseconds to hold the hoe to till one soil block. Vanilla: 1000 ms.")]
+    [DefaultValue(500f)]
+    public float IntervalMilliseconds { get; set; } = 500f;
+}
+
+public sealed class ScytheConfig
+{
+    [Description("Time in milliseconds for one scythe swing while holding left click (one mowing action per swing). Vanilla: 2000 ms. Minimum 150 ms.")]
+    [DefaultValue(800f)]
+    public float IntervalMilliseconds { get; set; } = 800f;
+}
+
 /// <summary>
 /// Flat settings object for ConfigLib: ConfigLib 1.13's managed-config schema only reflects
 /// top-level primitive members (nested section objects are ignored and show an empty screen).
@@ -119,6 +134,14 @@ public sealed class HandworkConfigFlat
     [DefaultValue(200f)]
     public float ChiselingIntervalMilliseconds { get; set; } = 200f;
 
+    [Description("Time in milliseconds to hold the hoe to till one soil block. Vanilla: 1000 ms.")]
+    [DefaultValue(500f)]
+    public float HoeIntervalMilliseconds { get; set; } = 500f;
+
+    [Description("Time in milliseconds for one scythe swing while holding left click (one mowing action per swing). Vanilla: 2000 ms. Minimum 150 ms.")]
+    [DefaultValue(800f)]
+    public float ScytheIntervalMilliseconds { get; set; } = 800f;
+
     public static HandworkConfigFlat FromNested(HandworkConfig c) => new()
     {
         KnappingManualIntervalMilliseconds = c.Knapping.ManualIntervalMilliseconds,
@@ -131,7 +154,9 @@ public sealed class HandworkConfigFlat
         SmithingAutoIntervalMilliseconds = c.Smithing.AutoIntervalMilliseconds,
         SmithingAutoEnabled = c.Smithing.AutoEnabled,
         PanningIntervalMilliseconds = c.Panning.IntervalMilliseconds,
-        ChiselingIntervalMilliseconds = c.Chiseling.IntervalMilliseconds
+        ChiselingIntervalMilliseconds = c.Chiseling.IntervalMilliseconds,
+        HoeIntervalMilliseconds = c.Hoe.IntervalMilliseconds,
+        ScytheIntervalMilliseconds = c.Scythe.IntervalMilliseconds
     };
 
     public void CopyFromNested(HandworkConfig c)
@@ -147,6 +172,8 @@ public sealed class HandworkConfigFlat
         SmithingAutoEnabled = c.Smithing.AutoEnabled;
         PanningIntervalMilliseconds = c.Panning.IntervalMilliseconds;
         ChiselingIntervalMilliseconds = c.Chiseling.IntervalMilliseconds;
+        HoeIntervalMilliseconds = c.Hoe.IntervalMilliseconds;
+        ScytheIntervalMilliseconds = c.Scythe.IntervalMilliseconds;
     }
 
     public HandworkConfig ToNested() => new()
@@ -176,6 +203,14 @@ public sealed class HandworkConfigFlat
         Chiseling = new ChiselingConfig
         {
             IntervalMilliseconds = ChiselingIntervalMilliseconds
+        },
+        Hoe = new HoeConfig
+        {
+            IntervalMilliseconds = HoeIntervalMilliseconds
+        },
+        Scythe = new ScytheConfig
+        {
+            IntervalMilliseconds = ScytheIntervalMilliseconds
         }
     };
 }
@@ -187,6 +222,8 @@ public sealed class HandworkConfig
     public SmithingConfig Smithing { get; set; } = new();
     public PanningConfig Panning { get; set; } = new();
     public ChiselingConfig Chiseling { get; set; } = new();
+    public HoeConfig Hoe { get; set; } = new();
+    public ScytheConfig Scythe { get; set; } = new();
 
     public HandworkConfig Clone() => new()
     {
@@ -215,6 +252,14 @@ public sealed class HandworkConfig
         Chiseling = new ChiselingConfig
         {
             IntervalMilliseconds = Chiseling.IntervalMilliseconds
+        },
+        Hoe = new HoeConfig
+        {
+            IntervalMilliseconds = Hoe.IntervalMilliseconds
+        },
+        Scythe = new ScytheConfig
+        {
+            IntervalMilliseconds = Scythe.IntervalMilliseconds
         }
     };
 
@@ -231,6 +276,8 @@ public sealed class HandworkConfig
         Smithing.AutoEnabled = other.Smithing.AutoEnabled;
         Panning.IntervalMilliseconds = other.Panning.IntervalMilliseconds;
         Chiseling.IntervalMilliseconds = other.Chiseling.IntervalMilliseconds;
+        Hoe.IntervalMilliseconds = other.Hoe.IntervalMilliseconds;
+        Scythe.IntervalMilliseconds = other.Scythe.IntervalMilliseconds;
     }
 
     /// <summary>Clamp invalid values loaded from disk/old/malformed config. Returns true if anything changed.</summary>
@@ -242,6 +289,8 @@ public sealed class HandworkConfig
         if (Smithing == null) { Smithing = new(); changed = true; }
         if (Panning == null) { Panning = new(); changed = true; }
         if (Chiseling == null) { Chiseling = new(); changed = true; }
+        if (Hoe == null) { Hoe = new(); changed = true; }
+        if (Scythe == null) { Scythe = new(); changed = true; }
 
         changed |= NormalizePair(Knapping.ManualIntervalMilliseconds, Knapping.AutoIntervalMilliseconds, 100f, 200f,
             (m, a) => { Knapping.ManualIntervalMilliseconds = m; Knapping.AutoIntervalMilliseconds = a; });
@@ -253,12 +302,19 @@ public sealed class HandworkConfig
             v => Panning.IntervalMilliseconds = v);
         changed |= NormalizeSingle(Chiseling.IntervalMilliseconds, 200f,
             v => Chiseling.IntervalMilliseconds = v);
+        changed |= NormalizeSingle(Hoe.IntervalMilliseconds, 500f,
+            v => Hoe.IntervalMilliseconds = v);
+        changed |= NormalizeSingle(Scythe.IntervalMilliseconds, 800f, HandworkLimits.ScytheMinMs,
+            v => Scythe.IntervalMilliseconds = v);
         return changed;
     }
 
-    private static bool NormalizeSingle(float value, float defaultValue, Action<float> set)
+    private static bool NormalizeSingle(float value, float defaultValue, Action<float> set) =>
+        NormalizeSingle(value, defaultValue, HandworkLimits.IntervalMinMs, set);
+
+    private static bool NormalizeSingle(float value, float defaultValue, float minMs, Action<float> set)
     {
-        bool changed = ClampMs(ref value, defaultValue);
+        bool changed = ClampMs(ref value, defaultValue, minMs);
         if (changed) set(value);
         return changed;
     }
@@ -272,14 +328,14 @@ public sealed class HandworkConfig
         return changed;
     }
 
-    private static bool ClampMs(ref float value, float defaultValue)
+    private static bool ClampMs(ref float value, float defaultValue, float minMs = HandworkLimits.IntervalMinMs)
     {
         if (float.IsNaN(value) || float.IsInfinity(value))
         {
             value = defaultValue;
             return true;
         }
-        if (value < HandworkLimits.IntervalMinMs) { value = HandworkLimits.IntervalMinMs; return true; }
+        if (value < minMs) { value = minMs; return true; }
         if (value > HandworkLimits.IntervalMaxMs) { value = HandworkLimits.IntervalMaxMs; return true; }
         return false;
     }

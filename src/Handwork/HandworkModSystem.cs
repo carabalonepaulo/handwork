@@ -152,7 +152,9 @@ public partial class HandworkModSystem : ModSystem
                     SmithingAutoMs = Config.Smithing.AutoIntervalMilliseconds,
                     SmithingAuto = Config.Smithing.AutoEnabled,
                     PanningMs = Config.Panning.IntervalMilliseconds,
-                    ChiselingMs = Config.Chiseling.IntervalMilliseconds
+                    ChiselingMs = Config.Chiseling.IntervalMilliseconds,
+                    HoeMs = Config.Hoe.IntervalMilliseconds,
+                    ScytheMs = Config.Scythe.IntervalMilliseconds
                 });
             }
             catch (Exception e)
@@ -173,7 +175,9 @@ public partial class HandworkModSystem : ModSystem
         Config.Smithing.AutoIntervalMilliseconds == ClientConfig.Smithing.AutoIntervalMilliseconds &&
         Config.Smithing.AutoEnabled == ClientConfig.Smithing.AutoEnabled &&
         Config.Panning.IntervalMilliseconds == ClientConfig.Panning.IntervalMilliseconds &&
-        Config.Chiseling.IntervalMilliseconds == ClientConfig.Chiseling.IntervalMilliseconds;
+        Config.Chiseling.IntervalMilliseconds == ClientConfig.Chiseling.IntervalMilliseconds &&
+        Config.Hoe.IntervalMilliseconds == ClientConfig.Hoe.IntervalMilliseconds &&
+        Config.Scythe.IntervalMilliseconds == ClientConfig.Scythe.IntervalMilliseconds;
 
     private void OnConfigChangeRequestPacket(IServerPlayer player, ConfigChangeRequestPacket packet)
     {
@@ -207,6 +211,14 @@ public partial class HandworkModSystem : ModSystem
             Chiseling = new ChiselingConfig
             {
                 IntervalMilliseconds = packet.ChiselingMs
+            },
+            Hoe = new HoeConfig
+            {
+                IntervalMilliseconds = packet.HoeMs
+            },
+            Scythe = new ScytheConfig
+            {
+                IntervalMilliseconds = packet.ScytheMs
             }
         };
         incoming.Normalize();
@@ -220,7 +232,9 @@ public partial class HandworkModSystem : ModSystem
             incoming.Smithing.AutoIntervalMilliseconds == ServerConfig.Smithing.AutoIntervalMilliseconds &&
             incoming.Smithing.AutoEnabled == ServerConfig.Smithing.AutoEnabled &&
             incoming.Panning.IntervalMilliseconds == ServerConfig.Panning.IntervalMilliseconds &&
-            incoming.Chiseling.IntervalMilliseconds == ServerConfig.Chiseling.IntervalMilliseconds)
+            incoming.Chiseling.IntervalMilliseconds == ServerConfig.Chiseling.IntervalMilliseconds &&
+            incoming.Hoe.IntervalMilliseconds == ServerConfig.Hoe.IntervalMilliseconds &&
+            incoming.Scythe.IntervalMilliseconds == ServerConfig.Scythe.IntervalMilliseconds)
             return;
 
         ApplyServerConfigMutation(cfg => cfg.CopyFrom(incoming));
@@ -244,7 +258,9 @@ public partial class HandworkModSystem : ModSystem
         SmithingAutoMs = ServerConfig.Smithing.AutoIntervalMilliseconds,
         SmithingAuto = ServerConfig.Smithing.AutoEnabled,
         PanningMs = ServerConfig.Panning.IntervalMilliseconds,
-        ChiselingMs = ServerConfig.Chiseling.IntervalMilliseconds
+        ChiselingMs = ServerConfig.Chiseling.IntervalMilliseconds,
+        HoeMs = ServerConfig.Hoe.IntervalMilliseconds,
+        ScytheMs = ServerConfig.Scythe.IntervalMilliseconds
     };
 
     private void BumpAndBroadcast()
@@ -295,6 +311,14 @@ public partial class HandworkModSystem : ModSystem
             Chiseling = new ChiselingConfig
             {
                 IntervalMilliseconds = packet.ChiselingMs
+            },
+            Hoe = new HoeConfig
+            {
+                IntervalMilliseconds = packet.HoeMs
+            },
+            Scythe = new ScytheConfig
+            {
+                IntervalMilliseconds = packet.ScytheMs
             }
         };
         ClientConfig.Normalize();
@@ -319,6 +343,8 @@ public partial class HandworkModSystem : ModSystem
         DisposeServer();
         DisposeClient();
         PanningPacing.Reset();
+        HoePacing.Reset();
+        ScythePacing.Reset();
         if (Api?.Side == EnumAppSide.Server)
         {
             ServerApi = null;

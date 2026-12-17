@@ -23,17 +23,39 @@ internal static class ManualClientPatches
         }
         else
         {
-            harmony.Patch(method, prefix: new HarmonyMethod(typeof(ManualClientPatches), nameof(BuildRepeatDelayPrefix)));
+            try
+            {
+                harmony.Patch(method, prefix: new HarmonyMethod(typeof(ManualClientPatches), nameof(BuildRepeatDelayPrefix)));
+            }
+            catch (Exception e)
+            {
+                api.Logger.Warning("[Handwork] Could not patch BuildRepeatDelay: {0}", e.Message);
+            }
         }
 
         PanningPacing.Patch(harmony, api);
+        HoePacing.Patch(harmony, api);
+        ScythePacing.Patch(harmony, api);
     }
 
     private static bool BuildRepeatDelayPrefix(ref float __result)
     {
         var capi = HandworkModSystem.ClientApi;
-        BlockSelection? sel = capi?.World?.Player?.CurrentBlockSelection;
-        if (capi == null || sel?.Position == null) return true;
+        if (capi == null) return true;
+        BlockSelection? sel = capi.World?.Player?.CurrentBlockSelection;
+
+        // Holding right click with a hoe must not wait for the vanilla 250 ms repeat delay
+        // between held-use cycles; otherwise hoe intervals below 250 ms saturate at 4 blocks/s
+        // and sweeping across soil blocks leaves gaps.
+        var held = capi.World?.Player?.InventoryManager?.ActiveHotbarSlot?.Itemstack?.Collectible;
+        if (held is ItemHoe && capi.Input?.InWorldMouseButton?.Right == true &&
+            sel?.Position != null &&
+            capi.World?.BlockAccessor?.GetBlock(sel.Position)?.Code?.PathStartsWith("soil") == true)
+        {
+            __result = 0f;
+            return false;
+        }
+        if (sel?.Position == null) return true;
 
         BlockEntity? be = capi.World.BlockAccessor.GetBlockEntity(sel.Position);
         var cfg = HandworkModSystem.ClientConfig;
@@ -82,20 +104,29 @@ internal static class ManualServerPatches
         PatchType(harmony, api, typeof(BlockEntityAnvil), "anvil");
         PatchChiselRateLimit(harmony, api);
         PanningPacing.Patch(harmony, api);
+        HoePacing.Patch(harmony, api);
+        ScythePacing.Patch(harmony, api);
     }
 
     private const int ChiselUseOverPacketId = 1010;
 
     private static void PatchChiselRateLimit(Harmony harmony, ICoreServerAPI api)
     {
-        MethodInfo? method = AccessTools.Method(typeof(BlockEntityChisel), "OnReceivedClientPacket",
-            new[] { typeof(IPlayer), typeof(int), typeof(byte[]) });
-        if (method == null)
+        try
         {
-            api.Logger.Warning("[Handwork] BlockEntityChisel.OnReceivedClientPacket not found; chisel rate limit disabled.");
-            return;
+            MethodInfo? method = AccessTools.Method(typeof(BlockEntityChisel), "OnReceivedClientPacket",
+                new[] { typeof(IPlayer), typeof(int), typeof(byte[]) });
+            if (method == null)
+            {
+                api.Logger.Warning("[Handwork] BlockEntityChisel.OnReceivedClientPacket not found; chisel rate limit disabled.");
+                return;
+            }
+            harmony.Patch(method, prefix: new HarmonyMethod(typeof(ManualServerPatches), nameof(ChiselPrefix)));
         }
-        harmony.Patch(method, prefix: new HarmonyMethod(typeof(ManualServerPatches), nameof(ChiselPrefix)));
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch BlockEntityChisel.OnReceivedClientPacket: {0}", e.Message);
+        }
     }
 
     private static bool ChiselPrefix(IPlayer player, int packetid)
@@ -140,8 +171,15 @@ internal static class ManualServerPatches
             return;
         }
 
-        MethodInfo prefix = typeof(ManualServerPatches).GetMethod(nameof(Prefix), BindingFlags.Static | BindingFlags.NonPublic)!;
-        harmony.Patch(method, prefix: new HarmonyMethod(prefix));
+        try
+        {
+            MethodInfo prefix = typeof(ManualServerPatches).GetMethod(nameof(Prefix), BindingFlags.Static | BindingFlags.NonPublic)!;
+            harmony.Patch(method, prefix: new HarmonyMethod(prefix));
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch {0}: {1}", type.Name, e.Message);
+        }
     }
 
     private static readonly Dictionary<Type, string> KindByType = new();
@@ -228,4 +266,174 @@ internal static class PanningPacing
         byEntity?.World?.Side == EnumAppSide.Server
             ? HandworkModSystem.ServerConfig
             : HandworkModSystem.ClientConfig;
+}
+
+internal static class HoePacing
+{
+    public const float VanillaDurationMs = 1000f;
+    private static bool _patched;
+
+    public static float ScaleFor(float configuredMs) =>
+        VanillaDurationMs / Math.Clamp(configuredMs, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
+
+    public static void Reset() => _patched = false;
+
+    public static void Patch(Harmony harmony, ICoreAPI api)
+    {
+        if (_patched) return;
+        var args = new[]
+        {
+            typeof(float), typeof(ItemSlot), typeof(EntityAgent), typeof(BlockSelection), typeof(EntitySelection)
+        };
+        MethodInfo? step = AccessTools.Method(typeof(ItemHoe), "OnHeldInteractStep", args);
+        if (step == null)
+        {
+            api.Logger.Warning("[Handwork] ItemHoe.OnHeldInteractStep not found; hoe pace control disabled.");
+            return;
+        }
+        try
+        {
+            harmony.Patch(step, prefix: new HarmonyMethod(typeof(HoePacing), nameof(StepPrefix)));
+            _patched = true;
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch ItemHoe.OnHeldInteractStep: {0}", e.Message);
+        }
+    }
+
+    // Vanilla hoe takes 1s (tills at 0.6s, particles from 0.35s). Scaling secondsUsed by
+    // 1000/configured makes the whole till cycle complete at the configured duration on
+    // both client and server, which stay in sync through their synced configs.
+    private static void StepPrefix(ref float secondsUsed, EntityAgent byEntity)
+    {
+        secondsUsed *= ScaleFor(ConfigFor(byEntity).Hoe.IntervalMilliseconds);
+    }
+
+    private static HandworkConfig ConfigFor(EntityAgent? byEntity) =>
+        byEntity?.World?.Side == EnumAppSide.Server
+            ? HandworkModSystem.ServerConfig
+            : HandworkModSystem.ClientConfig;
+}
+
+internal static class ScythePacing
+{
+    // Vintage Story 1.22 ItemScythe uses secondsPassed thresholds: sound at 0.75s, block break
+    // at 1.05s, client OnHeldAttackStep ends at 2s. Scaling secondsPassed by 2000/configured
+    // scales the whole swing cycle (sound, hit and end) to the configured interval on both
+    // sides; a click/release finishes the current cycle only (max one mow).
+    public const float VanillaCycleMs = 2000f;
+    private static bool _patched;
+    private static FieldInfo? _entityField;
+
+    public static float ScaleFor(float configuredMs) =>
+        VanillaCycleMs / Math.Clamp(configuredMs, HandworkLimits.ScytheMinMs, HandworkLimits.IntervalMaxMs);
+
+    public static void Reset() => _patched = false;
+
+    public static void Patch(Harmony harmony, ICoreAPI api)
+    {
+        if (_patched) return;
+        var args = new[]
+        {
+            typeof(float), typeof(ItemSlot), typeof(EntityAgent), typeof(BlockSelection), typeof(EntitySelection)
+        };
+        MethodInfo? step = AccessTools.Method(typeof(ItemScythe), "OnHeldAttackStep", args);
+        MethodInfo? stop = AccessTools.Method(typeof(ItemScythe), "OnHeldAttackStop", args);
+        if (step == null || stop == null)
+        {
+            api.Logger.Warning("[Handwork] ItemScythe held-attack methods not found; scythe pace control disabled.");
+            return;
+        }
+        try
+        {
+            harmony.Patch(step, prefix: new HarmonyMethod(typeof(ScythePacing), nameof(AttackStepPrefix)));
+            harmony.Patch(stop, prefix: new HarmonyMethod(typeof(ScythePacing), nameof(AttackStopPrefix)));
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch ItemScythe held-attack methods: {0}", e.Message);
+            return;
+        }
+
+        // Server-side animation speed scaling so observers also see the paced swing.
+        MethodInfo? startHeldHit = AccessTools.Method(typeof(PlayerAnimationManager), "StartHeldHitAnim", new[] { typeof(string) });
+        _entityField = AccessTools.Field(typeof(AnimationManager), "entity");
+        if (startHeldHit != null && _entityField != null)
+        {
+            try
+            {
+                harmony.Patch(startHeldHit, postfix: new HarmonyMethod(typeof(ScythePacing), nameof(StartHeldHitAnimPostfix)));
+            }
+            catch (Exception e)
+            {
+                api.Logger.Warning("[Handwork] Could not patch PlayerAnimationManager.StartHeldHitAnim: {0}", e.Message);
+            }
+        }
+        _patched = true;
+    }
+
+    private static void AttackStepPrefix(ref float secondsPassed, EntityAgent byEntity)
+    {
+        secondsPassed *= ScaleFor(ConfigFor(byEntity).Scythe.IntervalMilliseconds);
+    }
+
+    private static void AttackStopPrefix(ref float secondsPassed, EntityAgent byEntity)
+    {
+        secondsPassed *= ScaleFor(ConfigFor(byEntity).Scythe.IntervalMilliseconds);
+    }
+
+    private static HandworkConfig ConfigFor(EntityAgent? byEntity) =>
+        byEntity?.World?.Side == EnumAppSide.Server
+            ? HandworkModSystem.ServerConfig
+            : HandworkModSystem.ClientConfig;
+
+    private static readonly List<string> ScaleKeys = new();
+
+    private static void StartHeldHitAnimPostfix(PlayerAnimationManager __instance, string animCode)
+    {
+        try
+        {
+            Entity? entity = _entityField?.GetValue(__instance) as Entity;
+            if (entity?.World?.Side != EnumAppSide.Server) return;
+            EntityPlayer? player = entity as EntityPlayer;
+            bool isScytheHit =
+                (!string.IsNullOrEmpty(animCode) && IsScytheHitAnim(animCode)) ||
+                player?.RightHandItemSlot?.Itemstack?.Collectible is ItemScythe;
+            if (!isScytheHit) return;
+
+            float scale = ScaleFor(HandworkModSystem.ServerConfig.Scythe.IntervalMilliseconds);
+            if (Math.Abs(scale - 1f) < 0.001f) return;
+
+            var active = __instance.ActiveAnimationsByAnimCode;
+            ScaleKeys.Clear();
+            foreach (var kv in active)
+            {
+                string? code = kv.Value?.Code;
+                string? anim = kv.Value?.Animation;
+                if ((code != null && IsScytheHitAnim(code)) || (anim != null && IsScytheHitAnim(anim)))
+                    ScaleKeys.Add(kv.Key);
+            }
+            foreach (string key in ScaleKeys)
+            {
+                if (!active.TryGetValue(key, out AnimationMetaData? old) || old == null) continue;
+                AnimationMetaData clone = old.Clone();
+                clone.AnimationSpeed = old.AnimationSpeed * scale;
+                active[key] = clone;
+                RunningAnimation? run = __instance.Animator?.GetAnimationState(clone.Animation);
+                if (run != null && run.Active) run.meta = clone;
+            }
+            if (ScaleKeys.Count > 0) __instance.AnimationsDirty = true;
+            ScaleKeys.Clear();
+        }
+        catch
+        {
+            // Cosmetic animation pacing only; never break held-item handling.
+        }
+    }
+
+    // "scythe", "scythe-fp", "scythe-ifp"; excludes scytheIdle/scytheReady.
+    private static bool IsScytheHitAnim(string codeOrAnim) =>
+        codeOrAnim.Equals("scythe", StringComparison.OrdinalIgnoreCase) ||
+        codeOrAnim.StartsWith("scythe-", StringComparison.OrdinalIgnoreCase);
 }

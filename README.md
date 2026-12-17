@@ -1,6 +1,6 @@
 # Handwork
 
-Configurable interaction timing for Vintage Story, with hold-to-auto for knapping, clay forming, and anvil smithing.
+Configurable interaction timing for Vintage Story (knapping, clay forming, smithing, panning, chiseling, hoe, scythe), with hold-to-auto for knapping, clay forming, and anvil smithing.
 
 ## Requirements
 
@@ -9,7 +9,7 @@ Configurable interaction timing for Vintage Story, with hold-to-auto for knappin
 
 ## Installation
 
-Place the `Handwork-0.1.2.zip` file in your `Mods` folder on the client and server.
+Place the `Handwork-0.2.0.zip` file in your `Mods` folder on the client and server.
 
 ## Configuration
 
@@ -22,8 +22,10 @@ Edit `ModConfig/handwork.json`, use the in-game config screen (with ConfigKit or
 | Smithing | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 200, 250, true |
 | Panning | `IntervalMilliseconds` | 1750 |
 | Chiseling | `IntervalMilliseconds` | 200 |
+| Hoe | `IntervalMilliseconds` | 500 |
+| Scythe | `IntervalMilliseconds` | 800 |
 
-All intervals are in milliseconds (0.1-5000). Panning and chiseling are manual only.
+All intervals are in milliseconds (0.1-5000; Scythe minimum 150). Panning, chiseling, hoe and scythe are manual only.
 
 ## Auto mode
 
