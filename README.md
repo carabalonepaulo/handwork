@@ -1,6 +1,6 @@
 # Handwork
 
-Configurable interaction timing for Vintage Story, with optional hold-to-auto for knapping, clay forming, and anvil smithing.
+Configurable interaction timing for Vintage Story, with hold-to-auto for knapping, clay forming, and anvil smithing.
 
 ## Requirements
 
@@ -17,13 +17,13 @@ Edit `ModConfig/handwork.json`, use the in-game config screen (with ConfigKit or
 
 | System | Settings | Default |
 | --- | --- | --- |
-| Knapping | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 25, 25, false |
-| ClayForming | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 25, 25, false |
-| Smithing | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 75, 75, false |
-| Panning | `IntervalMilliseconds` | 4000 |
-| Chiseling | `IntervalMilliseconds` | 250 |
+| Knapping | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 100, 200, true |
+| ClayForming | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 100, 175, true |
+| Smithing | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 200, 250, true |
+| Panning | `IntervalMilliseconds` | 1750 |
+| Chiseling | `IntervalMilliseconds` | 200 |
 
-All intervals are in milliseconds (0.1Ã¢â‚¬â€œ5000). Panning and chiseling are manual only.
+All intervals are in milliseconds (0.1-5000). Panning and chiseling are manual only.
 
 ## Auto mode
 
@@ -39,5 +39,3 @@ Hold `R` (rebindable) while looking at a knapping surface, clay formation, or an
 ```
 
 Example: `/handwork config set chiseling interval 100`
-
-

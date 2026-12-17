@@ -11,61 +11,61 @@ public static class HandworkLimits
 
 public sealed class KnappingConfig
 {
-    [Description("Delay in milliseconds between manual knapping actions (holding left click).")]
-    [DefaultValue(25f)]
-    public float ManualIntervalMilliseconds { get; set; } = 25f;
+    [Description("Delay in milliseconds between manual knapping actions (holding left click). Vanilla: 250 ms.")]
+    [DefaultValue(100f)]
+    public float ManualIntervalMilliseconds { get; set; } = 100f;
 
-    [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held.")]
-    [DefaultValue(25f)]
-    public float AutoIntervalMilliseconds { get; set; } = 25f;
+    [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: 250 ms).")]
+    [DefaultValue(200f)]
+    public float AutoIntervalMilliseconds { get; set; } = 200f;
 
-    [Description("Allow the auto hotkey to perform knapping.")]
-    [DefaultValue(false)]
-    public bool AutoEnabled { get; set; } = false;
+    [Description("Allow the auto hotkey to perform knapping. Vanilla has no auto mode.")]
+    [DefaultValue(true)]
+    public bool AutoEnabled { get; set; } = true;
 }
 
 public sealed class ClayFormingConfig
 {
-    [Description("Delay in milliseconds between manual clay forming actions (holding mouse button).")]
-    [DefaultValue(25f)]
-    public float ManualIntervalMilliseconds { get; set; } = 25f;
+    [Description("Delay in milliseconds between manual clay forming actions (holding mouse button). Vanilla: 250 ms.")]
+    [DefaultValue(100f)]
+    public float ManualIntervalMilliseconds { get; set; } = 100f;
 
-    [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held.")]
-    [DefaultValue(25f)]
-    public float AutoIntervalMilliseconds { get; set; } = 25f;
+    [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: 250 ms).")]
+    [DefaultValue(175f)]
+    public float AutoIntervalMilliseconds { get; set; } = 175f;
 
-    [Description("Allow the auto hotkey to perform clay forming.")]
-    [DefaultValue(false)]
-    public bool AutoEnabled { get; set; } = false;
+    [Description("Allow the auto hotkey to perform clay forming. Vanilla has no auto mode.")]
+    [DefaultValue(true)]
+    public bool AutoEnabled { get; set; } = true;
 }
 
 public sealed class SmithingConfig
 {
-    [Description("Delay in milliseconds between manual anvil hammer strikes (holding left click).")]
-    [DefaultValue(75f)]
-    public float ManualIntervalMilliseconds { get; set; } = 75f;
+    [Description("Delay in milliseconds between manual anvil hammer strikes (holding left click). Vanilla: ~750 ms (hammer swing animation).")]
+    [DefaultValue(200f)]
+    public float ManualIntervalMilliseconds { get; set; } = 200f;
 
-    [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held.")]
-    [DefaultValue(75f)]
-    public float AutoIntervalMilliseconds { get; set; } = 75f;
+    [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: ~750 ms).")]
+    [DefaultValue(250f)]
+    public float AutoIntervalMilliseconds { get; set; } = 250f;
 
-    [Description("Allow the auto hotkey to perform anvil smithing.")]
-    [DefaultValue(false)]
-    public bool AutoEnabled { get; set; } = false;
+    [Description("Allow the auto hotkey to perform anvil smithing. Vanilla has no auto mode.")]
+    [DefaultValue(true)]
+    public bool AutoEnabled { get; set; } = true;
 }
 
 public sealed class PanningConfig
 {
-    [Description("Time in milliseconds to hold the pan to finish panning (vanilla: 4000).")]
-    [DefaultValue(4000f)]
-    public float IntervalMilliseconds { get; set; } = 4000f;
+    [Description("Time in milliseconds to hold the pan to finish panning. Vanilla: 4000 ms.")]
+    [DefaultValue(1750f)]
+    public float IntervalMilliseconds { get; set; } = 1750f;
 }
 
 public sealed class ChiselingConfig
 {
-    [Description("Interval in milliseconds between chisel voxel operations while holding a mouse button (vanilla: 250).")]
-    [DefaultValue(250f)]
-    public float IntervalMilliseconds { get; set; } = 250f;
+    [Description("Interval in milliseconds between chisel voxel operations while holding a mouse button. Vanilla: 250 ms.")]
+    [DefaultValue(200f)]
+    public float IntervalMilliseconds { get; set; } = 200f;
 }
 
 /// <summary>
@@ -75,49 +75,49 @@ public sealed class ChiselingConfig
 /// </summary>
 public sealed class HandworkConfigFlat
 {
-    [Description("Delay in milliseconds between manual knapping actions (holding left click).")]
-    [DefaultValue(25f)]
-    public float KnappingManualIntervalMilliseconds { get; set; } = 25f;
+    [Description("Delay in milliseconds between manual knapping actions (holding left click). Vanilla: 250 ms.")]
+    [DefaultValue(100f)]
+    public float KnappingManualIntervalMilliseconds { get; set; } = 100f;
 
-    [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held.")]
-    [DefaultValue(25f)]
-    public float KnappingAutoIntervalMilliseconds { get; set; } = 25f;
+    [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: 250 ms).")]
+    [DefaultValue(200f)]
+    public float KnappingAutoIntervalMilliseconds { get; set; } = 200f;
 
-    [Description("Allow the auto hotkey to perform knapping.")]
-    [DefaultValue(false)]
-    public bool KnappingAutoEnabled { get; set; } = false;
+    [Description("Allow the auto hotkey to perform knapping. Vanilla has no auto mode.")]
+    [DefaultValue(true)]
+    public bool KnappingAutoEnabled { get; set; } = true;
 
-    [Description("Delay in milliseconds between manual clay forming actions (holding mouse button).")]
-    [DefaultValue(25f)]
-    public float ClayFormingManualIntervalMilliseconds { get; set; } = 25f;
+    [Description("Delay in milliseconds between manual clay forming actions (holding mouse button). Vanilla: 250 ms.")]
+    [DefaultValue(100f)]
+    public float ClayFormingManualIntervalMilliseconds { get; set; } = 100f;
 
-    [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held.")]
-    [DefaultValue(25f)]
-    public float ClayFormingAutoIntervalMilliseconds { get; set; } = 25f;
+    [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: 250 ms).")]
+    [DefaultValue(175f)]
+    public float ClayFormingAutoIntervalMilliseconds { get; set; } = 175f;
 
-    [Description("Allow the auto hotkey to perform clay forming.")]
-    [DefaultValue(false)]
-    public bool ClayFormingAutoEnabled { get; set; } = false;
+    [Description("Allow the auto hotkey to perform clay forming. Vanilla has no auto mode.")]
+    [DefaultValue(true)]
+    public bool ClayFormingAutoEnabled { get; set; } = true;
 
-    [Description("Delay in milliseconds between manual anvil hammer strikes (holding left click).")]
-    [DefaultValue(75f)]
-    public float SmithingManualIntervalMilliseconds { get; set; } = 75f;
+    [Description("Delay in milliseconds between manual anvil hammer strikes (holding left click). Vanilla: ~750 ms (hammer swing animation).")]
+    [DefaultValue(200f)]
+    public float SmithingManualIntervalMilliseconds { get; set; } = 200f;
 
-    [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held.")]
-    [DefaultValue(75f)]
-    public float SmithingAutoIntervalMilliseconds { get; set; } = 75f;
-
-    [Description("Allow the auto hotkey to perform anvil smithing.")]
-    [DefaultValue(false)]
-    public bool SmithingAutoEnabled { get; set; } = false;
-
-    [Description("Time in milliseconds to hold the pan to finish panning (vanilla: 4000).")]
-    [DefaultValue(4000f)]
-    public float PanningIntervalMilliseconds { get; set; } = 4000f;
-
-    [Description("Interval in milliseconds between chisel voxel operations while holding a mouse button (vanilla: 250).")]
+    [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held. Vanilla has no auto mode (manual vanilla delay: ~750 ms).")]
     [DefaultValue(250f)]
-    public float ChiselingIntervalMilliseconds { get; set; } = 250f;
+    public float SmithingAutoIntervalMilliseconds { get; set; } = 250f;
+
+    [Description("Allow the auto hotkey to perform anvil smithing. Vanilla has no auto mode.")]
+    [DefaultValue(true)]
+    public bool SmithingAutoEnabled { get; set; } = true;
+
+    [Description("Time in milliseconds to hold the pan to finish panning. Vanilla: 4000 ms.")]
+    [DefaultValue(1750f)]
+    public float PanningIntervalMilliseconds { get; set; } = 1750f;
+
+    [Description("Interval in milliseconds between chisel voxel operations while holding a mouse button. Vanilla: 250 ms.")]
+    [DefaultValue(200f)]
+    public float ChiselingIntervalMilliseconds { get; set; } = 200f;
 
     public static HandworkConfigFlat FromNested(HandworkConfig c) => new()
     {
@@ -243,15 +243,15 @@ public sealed class HandworkConfig
         if (Panning == null) { Panning = new(); changed = true; }
         if (Chiseling == null) { Chiseling = new(); changed = true; }
 
-        changed |= NormalizePair(Knapping.ManualIntervalMilliseconds, Knapping.AutoIntervalMilliseconds, 25f,
+        changed |= NormalizePair(Knapping.ManualIntervalMilliseconds, Knapping.AutoIntervalMilliseconds, 100f, 200f,
             (m, a) => { Knapping.ManualIntervalMilliseconds = m; Knapping.AutoIntervalMilliseconds = a; });
-        changed |= NormalizePair(ClayForming.ManualIntervalMilliseconds, ClayForming.AutoIntervalMilliseconds, 25f,
+        changed |= NormalizePair(ClayForming.ManualIntervalMilliseconds, ClayForming.AutoIntervalMilliseconds, 100f, 175f,
             (m, a) => { ClayForming.ManualIntervalMilliseconds = m; ClayForming.AutoIntervalMilliseconds = a; });
-        changed |= NormalizePair(Smithing.ManualIntervalMilliseconds, Smithing.AutoIntervalMilliseconds, 75f,
+        changed |= NormalizePair(Smithing.ManualIntervalMilliseconds, Smithing.AutoIntervalMilliseconds, 200f, 250f,
             (m, a) => { Smithing.ManualIntervalMilliseconds = m; Smithing.AutoIntervalMilliseconds = a; });
-        changed |= NormalizeSingle(Panning.IntervalMilliseconds, 4000f,
+        changed |= NormalizeSingle(Panning.IntervalMilliseconds, 1750f,
             v => Panning.IntervalMilliseconds = v);
-        changed |= NormalizeSingle(Chiseling.IntervalMilliseconds, 250f,
+        changed |= NormalizeSingle(Chiseling.IntervalMilliseconds, 200f,
             v => Chiseling.IntervalMilliseconds = v);
         return changed;
     }
@@ -263,11 +263,11 @@ public sealed class HandworkConfig
         return changed;
     }
 
-    private static bool NormalizePair(float manual, float auto, float defaultValue, Action<float, float> set)
+    private static bool NormalizePair(float manual, float auto, float manualDefault, float autoDefault, Action<float, float> set)
     {
         bool changed = false;
-        if (ClampMs(ref manual, defaultValue)) changed = true;
-        if (ClampMs(ref auto, defaultValue)) changed = true;
+        if (ClampMs(ref manual, manualDefault)) changed = true;
+        if (ClampMs(ref auto, autoDefault)) changed = true;
         if (changed) set(manual, auto);
         return changed;
     }
