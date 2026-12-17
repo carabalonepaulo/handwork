@@ -80,7 +80,15 @@ internal static class ManualClientPatches
 internal static class ManualServerPatches
 {
     private const int OnUserOverPacketId = 1002;
-    private static readonly Dictionary<string, long> LastActionMs = new();
+
+    private sealed class RateState
+    {
+        public double Tokens = BurstCapacity;
+        public long LastMs;
+    }
+
+    private const double BurstCapacity = 4.0;
+    private static readonly Dictionary<string, RateState> RateStates = new();
 
     public static void Apply(Harmony harmony, ICoreServerAPI api)
     {
@@ -111,15 +119,28 @@ internal static class ManualServerPatches
     {
         if (packetid != ChiselUseOverPacketId || player == null) return true;
         double intervalMs = HandworkModSystem.ServerConfig.Chiseling.IntervalMilliseconds;
-        if (intervalMs <= 0) return true;
+        return RateLimit(player, "chisel", intervalMs);
+    }
 
+    private static bool RateLimit(IPlayer player, string kind, double intervalMs)
+    {
+        if (intervalMs <= 0) return true;
         string uid = player.PlayerUID ?? player.PlayerName ?? "?";
-        string key = uid + "|chisel";
+        string key = uid + "|" + kind;
         long now = Environment.TickCount64;
-        long minGap = (long)Math.Max(0, intervalMs * 0.80 - Math.Min(10.0, intervalMs * 0.20));
-        if (LastActionMs.TryGetValue(key, out long last) && now - last < minGap)
-            return false;
-        LastActionMs[key] = now;
+        if (!RateStates.TryGetValue(key, out var state))
+        {
+            state = new RateState { LastMs = now };
+            RateStates[key] = state;
+        }
+        // Token bucket: average rate is one action per configured interval, with a small
+        // burst allowance so network jitter or server tick batching does not reject
+        // legitimate client actions (which would desync client-side prediction).
+        double elapsed = Math.Max(0, now - state.LastMs);
+        state.LastMs = now;
+        state.Tokens = Math.Min(BurstCapacity, state.Tokens + elapsed / intervalMs);
+        if (state.Tokens < 1.0) return false;
+        state.Tokens -= 1.0;
         return true;
     }
 
@@ -165,27 +186,17 @@ internal static class ManualServerPatches
             "anvil" => HandworkModSystem.ServerConfig.Smithing.ManualIntervalMilliseconds,
             _ => 0
         };
-        if (intervalMs <= 0) return true;
-
-        string uid = player.PlayerUID ?? player.PlayerName ?? "?";
-        string key = uid + "|" + kind;
-        long now = Environment.TickCount64;
-        // Small tolerance for network/tick jitter; still rejects meaningful spam.
-        long minGap = (long)Math.Max(0, intervalMs * 0.80 - Math.Min(10.0, intervalMs * 0.20));
-        if (LastActionMs.TryGetValue(key, out long last) && now - last < minGap)
-            return false;
-        LastActionMs[key] = now;
-        return true;
+        return RateLimit(player, kind, intervalMs);
     }
 
     public static void ResetPlayer(string? uid)
     {
         if (uid == null) return;
-        foreach (var key in LastActionMs.Keys.Where(k => k.StartsWith(uid + "|", StringComparison.Ordinal)).ToList())
-            LastActionMs.Remove(key);
+        foreach (var key in RateStates.Keys.Where(k => k.StartsWith(uid + "|", StringComparison.Ordinal)).ToList())
+            RateStates.Remove(key);
     }
 
-    public static void ResetAll() => LastActionMs.Clear();
+    public static void ResetAll() => RateStates.Clear();
 }
 
 internal static class PanningPacing
