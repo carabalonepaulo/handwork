@@ -54,6 +54,13 @@ public sealed class SmithingConfig
     public bool AutoEnabled { get; set; } = false;
 }
 
+public sealed class PanningConfig
+{
+    [Description("Time in milliseconds to hold the pan to finish panning (vanilla: 4000).")]
+    [DefaultValue(4000f)]
+    public float IntervalMilliseconds { get; set; } = 4000f;
+}
+
 /// <summary>
 /// Flat settings object for ConfigLib: ConfigLib 1.13's managed-config schema only reflects
 /// top-level primitive members (nested section objects are ignored and show an empty screen).
@@ -97,6 +104,10 @@ public sealed class HandworkConfigFlat
     [DefaultValue(false)]
     public bool SmithingAutoEnabled { get; set; } = false;
 
+    [Description("Time in milliseconds to hold the pan to finish panning (vanilla: 4000).")]
+    [DefaultValue(4000f)]
+    public float PanningIntervalMilliseconds { get; set; } = 4000f;
+
     public static HandworkConfigFlat FromNested(HandworkConfig c) => new()
     {
         KnappingManualIntervalMilliseconds = c.Knapping.ManualIntervalMilliseconds,
@@ -107,7 +118,8 @@ public sealed class HandworkConfigFlat
         ClayFormingAutoEnabled = c.ClayForming.AutoEnabled,
         SmithingManualIntervalMilliseconds = c.Smithing.ManualIntervalMilliseconds,
         SmithingAutoIntervalMilliseconds = c.Smithing.AutoIntervalMilliseconds,
-        SmithingAutoEnabled = c.Smithing.AutoEnabled
+        SmithingAutoEnabled = c.Smithing.AutoEnabled,
+        PanningIntervalMilliseconds = c.Panning.IntervalMilliseconds
     };
 
     public void CopyFromNested(HandworkConfig c)
@@ -121,6 +133,7 @@ public sealed class HandworkConfigFlat
         SmithingManualIntervalMilliseconds = c.Smithing.ManualIntervalMilliseconds;
         SmithingAutoIntervalMilliseconds = c.Smithing.AutoIntervalMilliseconds;
         SmithingAutoEnabled = c.Smithing.AutoEnabled;
+        PanningIntervalMilliseconds = c.Panning.IntervalMilliseconds;
     }
 
     public HandworkConfig ToNested() => new()
@@ -142,6 +155,10 @@ public sealed class HandworkConfigFlat
             ManualIntervalMilliseconds = SmithingManualIntervalMilliseconds,
             AutoIntervalMilliseconds = SmithingAutoIntervalMilliseconds,
             AutoEnabled = SmithingAutoEnabled
+        },
+        Panning = new PanningConfig
+        {
+            IntervalMilliseconds = PanningIntervalMilliseconds
         }
     };
 }
@@ -151,6 +168,7 @@ public sealed class HandworkConfig
     public KnappingConfig Knapping { get; set; } = new();
     public ClayFormingConfig ClayForming { get; set; } = new();
     public SmithingConfig Smithing { get; set; } = new();
+    public PanningConfig Panning { get; set; } = new();
 
     public HandworkConfig Clone() => new()
     {
@@ -171,6 +189,10 @@ public sealed class HandworkConfig
             ManualIntervalMilliseconds = Smithing.ManualIntervalMilliseconds,
             AutoIntervalMilliseconds = Smithing.AutoIntervalMilliseconds,
             AutoEnabled = Smithing.AutoEnabled
+        },
+        Panning = new PanningConfig
+        {
+            IntervalMilliseconds = Panning.IntervalMilliseconds
         }
     };
 
@@ -185,6 +207,7 @@ public sealed class HandworkConfig
         Smithing.ManualIntervalMilliseconds = other.Smithing.ManualIntervalMilliseconds;
         Smithing.AutoIntervalMilliseconds = other.Smithing.AutoIntervalMilliseconds;
         Smithing.AutoEnabled = other.Smithing.AutoEnabled;
+        Panning.IntervalMilliseconds = other.Panning.IntervalMilliseconds;
     }
 
     /// <summary>Clamp invalid values loaded from disk/old/malformed config. Returns true if anything changed.</summary>
@@ -194,6 +217,7 @@ public sealed class HandworkConfig
         if (Knapping == null) { Knapping = new(); changed = true; }
         if (ClayForming == null) { ClayForming = new(); changed = true; }
         if (Smithing == null) { Smithing = new(); changed = true; }
+        if (Panning == null) { Panning = new(); changed = true; }
 
         changed |= NormalizePair(Knapping.ManualIntervalMilliseconds, Knapping.AutoIntervalMilliseconds, 25f,
             (m, a) => { Knapping.ManualIntervalMilliseconds = m; Knapping.AutoIntervalMilliseconds = a; });
@@ -201,6 +225,15 @@ public sealed class HandworkConfig
             (m, a) => { ClayForming.ManualIntervalMilliseconds = m; ClayForming.AutoIntervalMilliseconds = a; });
         changed |= NormalizePair(Smithing.ManualIntervalMilliseconds, Smithing.AutoIntervalMilliseconds, 75f,
             (m, a) => { Smithing.ManualIntervalMilliseconds = m; Smithing.AutoIntervalMilliseconds = a; });
+        changed |= NormalizeSingle(Panning.IntervalMilliseconds, 4000f,
+            v => Panning.IntervalMilliseconds = v);
+        return changed;
+    }
+
+    private static bool NormalizeSingle(float value, float defaultValue, Action<float> set)
+    {
+        bool changed = ClampMs(ref value, defaultValue);
+        if (changed) set(value);
         return changed;
     }
 

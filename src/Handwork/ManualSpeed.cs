@@ -20,10 +20,28 @@ internal static class ManualClientPatches
         if (method == null)
         {
             api.Logger.Warning("[Handwork] SystemMouseInWorldInteractions.BuildRepeatDelay not found; manual pace control disabled.");
-            return;
+        }
+        else
+        {
+            harmony.Patch(method, prefix: new HarmonyMethod(typeof(ManualClientPatches), nameof(BuildRepeatDelayPrefix)));
         }
 
-        harmony.Patch(method, prefix: new HarmonyMethod(typeof(ManualClientPatches), nameof(BuildRepeatDelayPrefix)));
+        PanningPacing.Patch(harmony, api,
+            typeof(ManualClientPatches).GetMethod(nameof(BlockPanStepPrefix), BindingFlags.Static | BindingFlags.Public)!,
+            typeof(ManualClientPatches).GetMethod(nameof(BlockPanStopPrefix), BindingFlags.Static | BindingFlags.Public)!);
+    }
+
+    // Vanilla panning lasts 4s (client stops held use at 4s, drop threshold 3.4s, effects from
+    // 0.5s). Passing secondsUsed scaled by 4000/configured makes every threshold and the
+    // panning animation/particles run on the configured duration instead.
+    public static void BlockPanStepPrefix(ref float secondsUsed)
+    {
+        secondsUsed *= PanningPacing.ScaleFor(HandworkModSystem.ClientConfig.Panning.IntervalMilliseconds);
+    }
+
+    public static void BlockPanStopPrefix(ref float secondsUsed)
+    {
+        secondsUsed *= PanningPacing.ScaleFor(HandworkModSystem.ClientConfig.Panning.IntervalMilliseconds);
     }
 
     private static bool BuildRepeatDelayPrefix(ref float __result)
@@ -63,9 +81,22 @@ internal static class ManualServerPatches
         PatchType(harmony, api, typeof(BlockEntityKnappingSurface), "knap");
         PatchType(harmony, api, typeof(BlockEntityClayForm), "clay");
         PatchType(harmony, api, typeof(BlockEntityAnvil), "anvil");
+        PanningPacing.Patch(harmony, api,
+            typeof(ManualServerPatches).GetMethod(nameof(BlockPanStepPrefix), BindingFlags.Static | BindingFlags.NonPublic)!,
+            typeof(ManualServerPatches).GetMethod(nameof(BlockPanStopPrefix), BindingFlags.Static | BindingFlags.NonPublic)!);
 #if DEBUG
         PatchAnvilTrace(harmony, api);
 #endif
+    }
+
+    private static void BlockPanStepPrefix(ref float secondsUsed)
+    {
+        secondsUsed *= PanningPacing.ScaleFor(HandworkModSystem.ServerConfig.Panning.IntervalMilliseconds);
+    }
+
+    private static void BlockPanStopPrefix(ref float secondsUsed)
+    {
+        secondsUsed *= PanningPacing.ScaleFor(HandworkModSystem.ServerConfig.Panning.IntervalMilliseconds);
     }
 
 #if DEBUG
@@ -248,6 +279,31 @@ internal static class ManualServerPatches
     }
 
     public static void ResetAll() => LastActionMs.Clear();
+}
+
+internal static class PanningPacing
+{
+    public const float VanillaDurationMs = 4000f;
+
+    public static float ScaleFor(float configuredMs) =>
+        VanillaDurationMs / Math.Clamp(configuredMs, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
+
+    public static void Patch(Harmony harmony, ICoreAPI api, MethodInfo stepPrefix, MethodInfo stopPrefix)
+    {
+        var args = new[]
+        {
+            typeof(float), typeof(ItemSlot), typeof(EntityAgent), typeof(BlockSelection), typeof(EntitySelection)
+        };
+        MethodInfo? step = AccessTools.Method(typeof(BlockPan), "OnHeldInteractStep", args);
+        MethodInfo? stop = AccessTools.Method(typeof(BlockPan), "OnHeldInteractStop", args);
+        if (step == null || stop == null)
+        {
+            api.Logger.Warning("[Handwork] BlockPan held-use methods not found; panning pace control disabled.");
+            return;
+        }
+        harmony.Patch(step, prefix: new HarmonyMethod(stepPrefix));
+        harmony.Patch(stop, prefix: new HarmonyMethod(stopPrefix));
+    }
 }
 
 

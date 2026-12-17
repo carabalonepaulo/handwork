@@ -15,6 +15,7 @@ public sealed class ConfigSnapshotPacket
     [ProtoMember(8)] public float SmithingManualMs { get; set; }
     [ProtoMember(9)] public float SmithingAutoMs { get; set; }
     [ProtoMember(10)] public bool SmithingAuto { get; set; }
+    [ProtoMember(11)] public float PanningMs { get; set; }
 }
 
 [ProtoContract]
@@ -29,6 +30,7 @@ public sealed class ConfigChangeRequestPacket
     [ProtoMember(7)] public float SmithingManualMs { get; set; }
     [ProtoMember(8)] public float SmithingAutoMs { get; set; }
     [ProtoMember(9)] public bool SmithingAuto { get; set; }
+    [ProtoMember(10)] public float PanningMs { get; set; }
 }
 
 [ProtoContract]
