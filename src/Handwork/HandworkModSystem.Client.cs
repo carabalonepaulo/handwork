@@ -149,7 +149,28 @@ public partial class HandworkModSystem
             bool isChisel =
                 code.StartsWith("chiselhit", StringComparison.OrdinalIgnoreCase) ||
                 anim.StartsWith("chiselhit", StringComparison.OrdinalIgnoreCase);
-            if (!isHammer && !isChisel) return true;
+            bool isHoe =
+                code.StartsWith("hoe", StringComparison.OrdinalIgnoreCase) ||
+                anim.StartsWith("hoe", StringComparison.OrdinalIgnoreCase);
+            if (!isHammer && !isChisel && !isHoe) return true;
+
+            float baseSpeed = animationMeta.AnimationSpeed;
+            if (baseSpeed <= 0f) return true;
+
+            if (isHoe)
+            {
+                // hoe / hoe-fp / hoe-ifp: 40-frame looping swing at 30 fps * AnimationSpeed.
+                // Vanilla till hold lasts 1s; match the visual swing speed to that duration.
+                float hoeMs = Math.Clamp(ClientConfig.Hoe.IntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
+                float hoeScale = HoePacing.VanillaDurationMs / hoeMs;
+                if (Math.Abs(hoeScale - 1f) > 0.001f)
+                {
+                    var hoeClone = animationMeta.Clone();
+                    hoeClone.AnimationSpeed = baseSpeed * hoeScale;
+                    animationMeta = hoeClone;
+                }
+                return true;
+            }
 
             var capi = ClientApi;
             BlockSelection? sel = capi?.World?.Player?.CurrentBlockSelection;
@@ -157,9 +178,6 @@ public partial class HandworkModSystem
             BlockEntity? be = capi!.World.BlockAccessor.GetBlockEntity(sel.Position);
             if (isHammer && be is not BlockEntityAnvil) return true;
             if (isChisel && be is not BlockEntityChisel) return true;
-
-            float baseSpeed = animationMeta.AnimationSpeed;
-            if (baseSpeed <= 0f) return true;
 
             if (isHammer)
             {

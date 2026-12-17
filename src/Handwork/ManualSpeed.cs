@@ -34,6 +34,8 @@ internal static class ManualClientPatches
         }
 
         PanningPacing.Patch(harmony, api);
+        HoePacing.Patch(harmony, api);
+        ScythePacing.Patch(harmony, api);
     }
 
     private static bool BuildRepeatDelayPrefix(ref float __result)
@@ -88,6 +90,8 @@ internal static class ManualServerPatches
         PatchOnUseOver(harmony, api, typeof(BlockEntityAnvil), "anvil");
         PatchChiselRateLimit(harmony, api);
         PanningPacing.Patch(harmony, api);
+        HoePacing.Patch(harmony, api);
+        ScythePacing.Patch(harmony, api);
     }
 
     internal static void BeginAutoStep() => _suppressRateLimit++;
@@ -254,4 +258,113 @@ internal static class PanningPacing
         byEntity?.World?.Side == EnumAppSide.Server
             ? HandworkModSystem.ServerConfig
             : HandworkModSystem.ClientConfig;
+}
+
+internal static class HoePacing
+{
+    public const float VanillaDurationMs = 1000f;
+    private static bool _patched;
+
+    public static float ScaleFor(float configuredMs) =>
+        VanillaDurationMs / Math.Clamp(configuredMs, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
+
+    public static void Reset() => _patched = false;
+
+    public static void Patch(Harmony harmony, ICoreAPI api)
+    {
+        if (_patched) return;
+        var args = new[]
+        {
+            typeof(float), typeof(ItemSlot), typeof(EntityAgent), typeof(BlockSelection), typeof(EntitySelection)
+        };
+        MethodInfo? step = AccessTools.Method(typeof(ItemHoe), "OnHeldInteractStep", args);
+        if (step == null)
+        {
+            api.Logger.Warning("[Handwork] ItemHoe.OnHeldInteractStep not found; hoe pace control disabled.");
+            return;
+        }
+        try
+        {
+            harmony.Patch(step, prefix: new HarmonyMethod(typeof(HoePacing), nameof(StepPrefix)));
+            _patched = true;
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch ItemHoe.OnHeldInteractStep: {0}", e.Message);
+        }
+    }
+
+    // Vanilla hoe takes 1s (tills at 0.6s, particles from 0.35s). Scaling secondsUsed by
+    // 1000/configured makes the whole till cycle complete at the configured duration on
+    // both client and server, which stay in sync through their synced configs.
+    private static void StepPrefix(ref float secondsUsed, EntityAgent byEntity)
+    {
+        secondsUsed *= ScaleFor(ConfigFor(byEntity).Hoe.IntervalMilliseconds);
+    }
+
+    private static HandworkConfig ConfigFor(EntityAgent? byEntity) =>
+        byEntity?.World?.Side == EnumAppSide.Server
+            ? HandworkModSystem.ServerConfig
+            : HandworkModSystem.ClientConfig;
+}
+
+internal static class ScythePacing
+{
+    // Vanilla scythe hit animation: 26 frames at 30 fps * AnimationSpeed 0.5 = 1733.33 ms per
+    // swing cycle; ItemScythe mows once each time the animation crosses frame 14.
+    public const float VanillaCycleMs = 26f / (30f * 0.5f) * 1000f;
+    private static bool _patched;
+    private static FieldInfo? _entityField;
+
+    public static float ScaleFor(float configuredMs) =>
+        VanillaCycleMs / Math.Clamp(configuredMs, HandworkLimits.ScytheMinMs, HandworkLimits.IntervalMaxMs);
+
+    public static void Reset() => _patched = false;
+
+    public static void Patch(Harmony harmony, ICoreAPI api)
+    {
+        if (_patched) return;
+        MethodInfo? method = AccessTools.Method(typeof(PlayerAnimationManager), "ApplyHeldHitAnimationSpeedMultiplier");
+        if (method == null)
+        {
+            api.Logger.Warning("[Handwork] PlayerAnimationManager.ApplyHeldHitAnimationSpeedMultiplier not found; scythe pace control disabled.");
+            return;
+        }
+        _entityField = AccessTools.Field(typeof(AnimationManager), "entity");
+        try
+        {
+            harmony.Patch(method, prefix: new HarmonyMethod(typeof(ScythePacing), nameof(ApplySpeedPrefix)));
+            _patched = true;
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch PlayerAnimationManager speed helper: {0}", e.Message);
+        }
+    }
+
+    // Both client and server run the scythe held-hit animation; ItemScythe triggers its mow
+    // from the animation's CurrentFrame on each side. Scaling the animation speed scales the
+    // mow interval and swing animation together (and server broadcasts the scaled speed to
+    // observers). The helper is called once per manager after the animation starts.
+    private static void ApplySpeedPrefix(PlayerAnimationManager __instance, string animCode, ref float speedMultiplier)
+    {
+        try
+        {
+            Entity? entity = _entityField?.GetValue(__instance) as Entity;
+            EntityPlayer? player = entity as EntityPlayer;
+            bool isScytheHit =
+                (!string.IsNullOrEmpty(animCode) && animCode.StartsWith("scythe", StringComparison.OrdinalIgnoreCase)) ||
+                player?.RightHandItemSlot?.Itemstack?.Collectible is ItemScythe;
+            if (!isScytheHit) return;
+
+            var cfg = entity?.World?.Side == EnumAppSide.Server
+                ? HandworkModSystem.ServerConfig
+                : HandworkModSystem.ClientConfig;
+            speedMultiplier *= ScaleFor(cfg.Scythe.IntervalMilliseconds);
+        }
+        catch
+        {
+            // Never let animation pacing break combat/held-item handling.
+        }
+    }
 }
