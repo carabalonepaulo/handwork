@@ -4,12 +4,12 @@ Configurable interaction timing for Vintage Story, with hold-to-auto for knappin
 
 ## Requirements
 
-- Vintage Story 1.22.x
+- Vintage Story 1.23.0-pre.4 (nightly build)
 - Install on both client and server (works in singleplayer and multiplayer).
 
 ## Installation
 
-Place the `Handwork-0.1.2.zip` file in your `Mods` folder on the client and server.
+Place the `Handwork-0.1.3-pre.4.zip` file in your `Mods` folder on the client and server.
 
 ## Configuration
 
