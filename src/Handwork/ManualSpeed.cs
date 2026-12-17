@@ -34,17 +34,17 @@ internal static class ManualClientPatches
         var cfg = HandworkModSystem.ClientConfig;
         if (be is BlockEntityKnappingSurface)
         {
-            __result = Math.Clamp(cfg.Knapping.IntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
+            __result = Math.Clamp(cfg.Knapping.ManualIntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
             return false;
         }
         if (be is BlockEntityClayForm)
         {
-            __result = Math.Clamp(cfg.ClayForming.IntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
+            __result = Math.Clamp(cfg.ClayForming.ManualIntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
             return false;
         }
         if (be is BlockEntityAnvil)
         {
-            __result = Math.Clamp(cfg.Smithing.IntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
+            __result = Math.Clamp(cfg.Smithing.ManualIntervalMilliseconds, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs) / 1000f;
             return false;
         }
         return true;
@@ -90,9 +90,9 @@ internal static class ManualServerPatches
         string kind = KindByType.TryGetValue(__instance.GetType(), out var k) ? k : "other";
         double intervalMs = kind switch
         {
-            "knap" => HandworkModSystem.ServerConfig.Knapping.IntervalMilliseconds,
-            "clay" => HandworkModSystem.ServerConfig.ClayForming.IntervalMilliseconds,
-            "anvil" => HandworkModSystem.ServerConfig.Smithing.IntervalMilliseconds,
+            "knap" => HandworkModSystem.ServerConfig.Knapping.ManualIntervalMilliseconds,
+            "clay" => HandworkModSystem.ServerConfig.ClayForming.ManualIntervalMilliseconds,
+            "anvil" => HandworkModSystem.ServerConfig.Smithing.ManualIntervalMilliseconds,
             _ => 0
         };
         if (intervalMs <= 0) return true;
@@ -117,6 +117,7 @@ internal static class ManualServerPatches
 
     public static void ResetAll() => LastActionMs.Clear();
 }
+
 
 
 

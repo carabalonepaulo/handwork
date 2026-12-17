@@ -134,9 +134,9 @@ public partial class HandworkModSystem
     private static double GetAutoIntervalMs(AutoKind kind) => Math.Clamp(
         (double)(kind switch
         {
-            AutoKind.Knapping => ServerConfig.Knapping.IntervalMilliseconds,
-            AutoKind.ClayForming => ServerConfig.ClayForming.IntervalMilliseconds,
-            AutoKind.Smithing => ServerConfig.Smithing.IntervalMilliseconds,
+            AutoKind.Knapping => ServerConfig.Knapping.AutoIntervalMilliseconds,
+            AutoKind.ClayForming => ServerConfig.ClayForming.AutoIntervalMilliseconds,
+            AutoKind.Smithing => ServerConfig.Smithing.AutoIntervalMilliseconds,
             _ => 25f
         }),
         (double)HandworkLimits.IntervalMinMs,
@@ -688,6 +688,7 @@ public partial class HandworkModSystem
         catch (Exception e) { Api?.Logger.Warning("[Handwork] Could not send message: {0}", e.Message); }
     }
 }
+
 
 
 

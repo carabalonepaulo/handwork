@@ -11,9 +11,13 @@ public static class HandworkLimits
 
 public sealed class KnappingConfig
 {
-    [Description("Delay in milliseconds between knapping actions (manual repeats and auto steps).")]
+    [Description("Delay in milliseconds between manual knapping actions (holding left click).")]
     [DefaultValue(25f)]
-    public float IntervalMilliseconds { get; set; } = 25f;
+    public float ManualIntervalMilliseconds { get; set; } = 25f;
+
+    [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held.")]
+    [DefaultValue(25f)]
+    public float AutoIntervalMilliseconds { get; set; } = 25f;
 
     [Description("Allow the auto hotkey to perform knapping.")]
     [DefaultValue(false)]
@@ -22,9 +26,13 @@ public sealed class KnappingConfig
 
 public sealed class ClayFormingConfig
 {
-    [Description("Delay in milliseconds between clay forming actions (manual repeats and auto steps).")]
+    [Description("Delay in milliseconds between manual clay forming actions (holding mouse button).")]
     [DefaultValue(25f)]
-    public float IntervalMilliseconds { get; set; } = 25f;
+    public float ManualIntervalMilliseconds { get; set; } = 25f;
+
+    [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held.")]
+    [DefaultValue(25f)]
+    public float AutoIntervalMilliseconds { get; set; } = 25f;
 
     [Description("Allow the auto hotkey to perform clay forming.")]
     [DefaultValue(false)]
@@ -33,9 +41,13 @@ public sealed class ClayFormingConfig
 
 public sealed class SmithingConfig
 {
-    [Description("Delay in milliseconds between anvil hammer strikes (manual repeats and auto steps).")]
+    [Description("Delay in milliseconds between manual anvil hammer strikes (holding left click).")]
     [DefaultValue(75f)]
-    public float IntervalMilliseconds { get; set; } = 75f;
+    public float ManualIntervalMilliseconds { get; set; } = 75f;
+
+    [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held.")]
+    [DefaultValue(75f)]
+    public float AutoIntervalMilliseconds { get; set; } = 75f;
 
     [Description("Allow the auto hotkey to perform anvil smithing.")]
     [DefaultValue(false)]
@@ -49,25 +61,37 @@ public sealed class SmithingConfig
 /// </summary>
 public sealed class HandworkConfigFlat
 {
-    [Description("Delay in milliseconds between knapping actions (manual repeats and auto steps).")]
+    [Description("Delay in milliseconds between manual knapping actions (holding left click).")]
     [DefaultValue(25f)]
-    public float KnappingIntervalMilliseconds { get; set; } = 25f;
+    public float KnappingManualIntervalMilliseconds { get; set; } = 25f;
+
+    [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held.")]
+    [DefaultValue(25f)]
+    public float KnappingAutoIntervalMilliseconds { get; set; } = 25f;
 
     [Description("Allow the auto hotkey to perform knapping.")]
     [DefaultValue(false)]
     public bool KnappingAutoEnabled { get; set; } = false;
 
-    [Description("Delay in milliseconds between clay forming actions (manual repeats and auto steps).")]
+    [Description("Delay in milliseconds between manual clay forming actions (holding mouse button).")]
     [DefaultValue(25f)]
-    public float ClayFormingIntervalMilliseconds { get; set; } = 25f;
+    public float ClayFormingManualIntervalMilliseconds { get; set; } = 25f;
+
+    [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held.")]
+    [DefaultValue(25f)]
+    public float ClayFormingAutoIntervalMilliseconds { get; set; } = 25f;
 
     [Description("Allow the auto hotkey to perform clay forming.")]
     [DefaultValue(false)]
     public bool ClayFormingAutoEnabled { get; set; } = false;
 
-    [Description("Delay in milliseconds between anvil hammer strikes (manual repeats and auto steps).")]
+    [Description("Delay in milliseconds between manual anvil hammer strikes (holding left click).")]
     [DefaultValue(75f)]
-    public float SmithingIntervalMilliseconds { get; set; } = 75f;
+    public float SmithingManualIntervalMilliseconds { get; set; } = 75f;
+
+    [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held.")]
+    [DefaultValue(75f)]
+    public float SmithingAutoIntervalMilliseconds { get; set; } = 75f;
 
     [Description("Allow the auto hotkey to perform anvil smithing.")]
     [DefaultValue(false)]
@@ -75,29 +99,50 @@ public sealed class HandworkConfigFlat
 
     public static HandworkConfigFlat FromNested(HandworkConfig c) => new()
     {
-        KnappingIntervalMilliseconds = c.Knapping.IntervalMilliseconds,
+        KnappingManualIntervalMilliseconds = c.Knapping.ManualIntervalMilliseconds,
+        KnappingAutoIntervalMilliseconds = c.Knapping.AutoIntervalMilliseconds,
         KnappingAutoEnabled = c.Knapping.AutoEnabled,
-        ClayFormingIntervalMilliseconds = c.ClayForming.IntervalMilliseconds,
+        ClayFormingManualIntervalMilliseconds = c.ClayForming.ManualIntervalMilliseconds,
+        ClayFormingAutoIntervalMilliseconds = c.ClayForming.AutoIntervalMilliseconds,
         ClayFormingAutoEnabled = c.ClayForming.AutoEnabled,
-        SmithingIntervalMilliseconds = c.Smithing.IntervalMilliseconds,
+        SmithingManualIntervalMilliseconds = c.Smithing.ManualIntervalMilliseconds,
+        SmithingAutoIntervalMilliseconds = c.Smithing.AutoIntervalMilliseconds,
         SmithingAutoEnabled = c.Smithing.AutoEnabled
     };
 
     public void CopyFromNested(HandworkConfig c)
     {
-        KnappingIntervalMilliseconds = c.Knapping.IntervalMilliseconds;
+        KnappingManualIntervalMilliseconds = c.Knapping.ManualIntervalMilliseconds;
+        KnappingAutoIntervalMilliseconds = c.Knapping.AutoIntervalMilliseconds;
         KnappingAutoEnabled = c.Knapping.AutoEnabled;
-        ClayFormingIntervalMilliseconds = c.ClayForming.IntervalMilliseconds;
+        ClayFormingManualIntervalMilliseconds = c.ClayForming.ManualIntervalMilliseconds;
+        ClayFormingAutoIntervalMilliseconds = c.ClayForming.AutoIntervalMilliseconds;
         ClayFormingAutoEnabled = c.ClayForming.AutoEnabled;
-        SmithingIntervalMilliseconds = c.Smithing.IntervalMilliseconds;
+        SmithingManualIntervalMilliseconds = c.Smithing.ManualIntervalMilliseconds;
+        SmithingAutoIntervalMilliseconds = c.Smithing.AutoIntervalMilliseconds;
         SmithingAutoEnabled = c.Smithing.AutoEnabled;
     }
 
     public HandworkConfig ToNested() => new()
     {
-        Knapping = new KnappingConfig { IntervalMilliseconds = KnappingIntervalMilliseconds, AutoEnabled = KnappingAutoEnabled },
-        ClayForming = new ClayFormingConfig { IntervalMilliseconds = ClayFormingIntervalMilliseconds, AutoEnabled = ClayFormingAutoEnabled },
-        Smithing = new SmithingConfig { IntervalMilliseconds = SmithingIntervalMilliseconds, AutoEnabled = SmithingAutoEnabled }
+        Knapping = new KnappingConfig
+        {
+            ManualIntervalMilliseconds = KnappingManualIntervalMilliseconds,
+            AutoIntervalMilliseconds = KnappingAutoIntervalMilliseconds,
+            AutoEnabled = KnappingAutoEnabled
+        },
+        ClayForming = new ClayFormingConfig
+        {
+            ManualIntervalMilliseconds = ClayFormingManualIntervalMilliseconds,
+            AutoIntervalMilliseconds = ClayFormingAutoIntervalMilliseconds,
+            AutoEnabled = ClayFormingAutoEnabled
+        },
+        Smithing = new SmithingConfig
+        {
+            ManualIntervalMilliseconds = SmithingManualIntervalMilliseconds,
+            AutoIntervalMilliseconds = SmithingAutoIntervalMilliseconds,
+            AutoEnabled = SmithingAutoEnabled
+        }
     };
 }
 
@@ -109,18 +154,36 @@ public sealed class HandworkConfig
 
     public HandworkConfig Clone() => new()
     {
-        Knapping = new KnappingConfig { IntervalMilliseconds = Knapping.IntervalMilliseconds, AutoEnabled = Knapping.AutoEnabled },
-        ClayForming = new ClayFormingConfig { IntervalMilliseconds = ClayForming.IntervalMilliseconds, AutoEnabled = ClayForming.AutoEnabled },
-        Smithing = new SmithingConfig { IntervalMilliseconds = Smithing.IntervalMilliseconds, AutoEnabled = Smithing.AutoEnabled }
+        Knapping = new KnappingConfig
+        {
+            ManualIntervalMilliseconds = Knapping.ManualIntervalMilliseconds,
+            AutoIntervalMilliseconds = Knapping.AutoIntervalMilliseconds,
+            AutoEnabled = Knapping.AutoEnabled
+        },
+        ClayForming = new ClayFormingConfig
+        {
+            ManualIntervalMilliseconds = ClayForming.ManualIntervalMilliseconds,
+            AutoIntervalMilliseconds = ClayForming.AutoIntervalMilliseconds,
+            AutoEnabled = ClayForming.AutoEnabled
+        },
+        Smithing = new SmithingConfig
+        {
+            ManualIntervalMilliseconds = Smithing.ManualIntervalMilliseconds,
+            AutoIntervalMilliseconds = Smithing.AutoIntervalMilliseconds,
+            AutoEnabled = Smithing.AutoEnabled
+        }
     };
 
     public void CopyFrom(HandworkConfig other)
     {
-        Knapping.IntervalMilliseconds = other.Knapping.IntervalMilliseconds;
+        Knapping.ManualIntervalMilliseconds = other.Knapping.ManualIntervalMilliseconds;
+        Knapping.AutoIntervalMilliseconds = other.Knapping.AutoIntervalMilliseconds;
         Knapping.AutoEnabled = other.Knapping.AutoEnabled;
-        ClayForming.IntervalMilliseconds = other.ClayForming.IntervalMilliseconds;
+        ClayForming.ManualIntervalMilliseconds = other.ClayForming.ManualIntervalMilliseconds;
+        ClayForming.AutoIntervalMilliseconds = other.ClayForming.AutoIntervalMilliseconds;
         ClayForming.AutoEnabled = other.ClayForming.AutoEnabled;
-        Smithing.IntervalMilliseconds = other.Smithing.IntervalMilliseconds;
+        Smithing.ManualIntervalMilliseconds = other.Smithing.ManualIntervalMilliseconds;
+        Smithing.AutoIntervalMilliseconds = other.Smithing.AutoIntervalMilliseconds;
         Smithing.AutoEnabled = other.Smithing.AutoEnabled;
     }
 
@@ -132,12 +195,21 @@ public sealed class HandworkConfig
         if (ClayForming == null) { ClayForming = new(); changed = true; }
         if (Smithing == null) { Smithing = new(); changed = true; }
 
-        float v = Knapping.IntervalMilliseconds;
-        if (ClampMs(ref v, 25f)) { Knapping.IntervalMilliseconds = v; changed = true; }
-        float c = ClayForming.IntervalMilliseconds;
-        if (ClampMs(ref c, 25f)) { ClayForming.IntervalMilliseconds = c; changed = true; }
-        float s = Smithing.IntervalMilliseconds;
-        if (ClampMs(ref s, 75f)) { Smithing.IntervalMilliseconds = s; changed = true; }
+        changed |= NormalizePair(Knapping.ManualIntervalMilliseconds, Knapping.AutoIntervalMilliseconds, 25f,
+            (m, a) => { Knapping.ManualIntervalMilliseconds = m; Knapping.AutoIntervalMilliseconds = a; });
+        changed |= NormalizePair(ClayForming.ManualIntervalMilliseconds, ClayForming.AutoIntervalMilliseconds, 25f,
+            (m, a) => { ClayForming.ManualIntervalMilliseconds = m; ClayForming.AutoIntervalMilliseconds = a; });
+        changed |= NormalizePair(Smithing.ManualIntervalMilliseconds, Smithing.AutoIntervalMilliseconds, 75f,
+            (m, a) => { Smithing.ManualIntervalMilliseconds = m; Smithing.AutoIntervalMilliseconds = a; });
+        return changed;
+    }
+
+    private static bool NormalizePair(float manual, float auto, float defaultValue, Action<float, float> set)
+    {
+        bool changed = false;
+        if (ClampMs(ref manual, defaultValue)) changed = true;
+        if (ClampMs(ref auto, defaultValue)) changed = true;
+        if (changed) set(manual, auto);
         return changed;
     }
 

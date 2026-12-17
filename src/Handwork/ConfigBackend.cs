@@ -205,20 +205,26 @@ internal sealed class ConfigBackend
         {
             _flat ??= HandworkConfigFlat.FromNested(config);
             _flat.CopyFromNested(config);
-            SetSettingValue(cfg, "KnappingIntervalMilliseconds", config.Knapping.IntervalMilliseconds);
+            SetSettingValue(cfg, "KnappingManualIntervalMilliseconds", config.Knapping.ManualIntervalMilliseconds);
+            SetSettingValue(cfg, "KnappingAutoIntervalMilliseconds", config.Knapping.AutoIntervalMilliseconds);
             SetSettingValue(cfg, "KnappingAutoEnabled", config.Knapping.AutoEnabled);
-            SetSettingValue(cfg, "ClayFormingIntervalMilliseconds", config.ClayForming.IntervalMilliseconds);
+            SetSettingValue(cfg, "ClayFormingManualIntervalMilliseconds", config.ClayForming.ManualIntervalMilliseconds);
+            SetSettingValue(cfg, "ClayFormingAutoIntervalMilliseconds", config.ClayForming.AutoIntervalMilliseconds);
             SetSettingValue(cfg, "ClayFormingAutoEnabled", config.ClayForming.AutoEnabled);
-            SetSettingValue(cfg, "SmithingIntervalMilliseconds", config.Smithing.IntervalMilliseconds);
+            SetSettingValue(cfg, "SmithingManualIntervalMilliseconds", config.Smithing.ManualIntervalMilliseconds);
+            SetSettingValue(cfg, "SmithingAutoIntervalMilliseconds", config.Smithing.AutoIntervalMilliseconds);
             SetSettingValue(cfg, "SmithingAutoEnabled", config.Smithing.AutoEnabled);
             return;
         }
 
-        SetSettingValue(cfg, "Knapping/IntervalMilliseconds", config.Knapping.IntervalMilliseconds);
+        SetSettingValue(cfg, "Knapping/ManualIntervalMilliseconds", config.Knapping.ManualIntervalMilliseconds);
+        SetSettingValue(cfg, "Knapping/AutoIntervalMilliseconds", config.Knapping.AutoIntervalMilliseconds);
         SetSettingValue(cfg, "Knapping/AutoEnabled", config.Knapping.AutoEnabled);
-        SetSettingValue(cfg, "ClayForming/IntervalMilliseconds", config.ClayForming.IntervalMilliseconds);
+        SetSettingValue(cfg, "ClayForming/ManualIntervalMilliseconds", config.ClayForming.ManualIntervalMilliseconds);
+        SetSettingValue(cfg, "ClayForming/AutoIntervalMilliseconds", config.ClayForming.AutoIntervalMilliseconds);
         SetSettingValue(cfg, "ClayForming/AutoEnabled", config.ClayForming.AutoEnabled);
-        SetSettingValue(cfg, "Smithing/IntervalMilliseconds", config.Smithing.IntervalMilliseconds);
+        SetSettingValue(cfg, "Smithing/ManualIntervalMilliseconds", config.Smithing.ManualIntervalMilliseconds);
+        SetSettingValue(cfg, "Smithing/AutoIntervalMilliseconds", config.Smithing.AutoIntervalMilliseconds);
         SetSettingValue(cfg, "Smithing/AutoEnabled", config.Smithing.AutoEnabled);
     }
 
@@ -269,5 +275,6 @@ internal sealed class ConfigBackend
         }
     }
 }
+
 
 
