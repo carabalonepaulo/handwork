@@ -11,8 +11,9 @@
   "side": "Universal",
   "requiredOnClient": true,
   "requiredOnServer": true,
-  "networkVersion": "1.5.0"
+  "networkVersion": "1.6.0"
 }
+
 
 
 

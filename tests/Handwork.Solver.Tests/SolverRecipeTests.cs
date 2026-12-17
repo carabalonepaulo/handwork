@@ -119,12 +119,6 @@ public class SolverRecipeTests
                     pendingStaged.Add($"{name}: target={targetCount} ingots(lower)={lower}");
                     continue;
                 }
-                if (name == "Light4wayhub")
-                {
-                    // Known unsolved: macro reaches missing=2 extra=16, beam gets stuck.
-                    pendingStaged.Add($"{name}: target={targetCount} ingots(lower)={lower} (known unsolved)");
-                    continue;
-                }
 
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 int? min = null;
@@ -165,6 +159,29 @@ public class SolverRecipeTests
         Assert.True(failures.Count == 0, string.Join("\n", failures) + "\n--- results ---\n" + string.Join("\n", results));
     }
 
+    [Fact]
+    public void Anvil_Light4wayhub_StagedFourIngots()
+    {
+        string file = TestRecipes.Files("smithing").First(f => f.Name == "hub-metal").File;
+        var target = TestRecipes.LoadTargets(file, 6, true).First(t => t.Name == "Light4wayhub").Target;
+        var start = AnvilRules.FromIngots(3);
+        var res = AnvilSolver.Solve(start, target, new AnvilSolverOptions { MacroBeamWidth = 16, TimeBudgetMs = 2500 });
+        Assert.True(res.Solved, $"not solved miss={res.Info.MissingAfter} extra={res.Info.ExtraAfter}");
+        Assert.Equal(1, res.Plan.Count(s => s.Kind == AnvilActionKind.AddIngot));
+        Assert.True(AnvilPlanValidator.Validate(start, target, res.Plan, out var error), error ?? "invalid");
+    }
+
+    [Fact]
+    public void Anvil_CokeOvenDoor_StagedFourIngots()
+    {
+        string file = TestRecipes.Files("smithing").First(f => f.Name == "cokeovendoor").File;
+        var target = TestRecipes.LoadTargets(file, 6, true)[0].Target;
+        var start = AnvilRules.FromIngots(3);
+        var res = AnvilSolver.Solve(start, target, new AnvilSolverOptions { MacroBeamWidth = 16, TimeBudgetMs = 2500 });
+        Assert.True(res.Solved, $"not solved miss={res.Info.MissingAfter} extra={res.Info.ExtraAfter}");
+        Assert.Equal(1, res.Plan.Count(s => s.Kind == AnvilActionKind.AddIngot));
+        Assert.True(AnvilPlanValidator.Validate(start, target, res.Plan, out var error), error ?? "invalid");
+    }
     [Fact]
     public void Anvil_Hoe_TargetIs35AndOneIngot()
     {
@@ -284,4 +301,5 @@ public class SolverRecipeTests
         }
     }
 }
+
 

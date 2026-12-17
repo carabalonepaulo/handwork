@@ -334,6 +334,26 @@ public partial class HandworkModSystem
         }
 
         var step = s.Plan.Anvil[s.StepIndex++];
+        if (step.Kind == AnvilActionKind.AddIngot)
+        {
+            if (!TryConsumeHotbarIngot(s.Player, anvil, out string ingestMessage))
+            {
+                SendLocalMessage(s.Player, ingestMessage);
+                StopSession(s.PlayerUid, AutoResultStatus.Stopped, true);
+                return;
+            }
+            var afterAdd = ServerApi!.World.BlockAccessor.GetBlockEntity(s.Pos) as BlockEntityAnvil;
+            if (afterAdd == null || afterAdd.WorkItemStack == null || afterAdd.SelectedRecipe == null)
+            {
+                FinishOrStop(s, AutoResultStatus.Finished);
+                return;
+            }
+            s.ExpectedAnvil = AnvilState.FromArray(afterAdd.Voxels);
+            if (s.StepIndex >= s.Plan.Anvil.Count)
+                FinishOrStop(s, AutoResultStatus.Finished);
+            return;
+        }
+
         int mode = step.Kind switch
         {
             AnvilActionKind.Hit => 0,
@@ -389,6 +409,69 @@ public partial class HandworkModSystem
         s.ExpectedAnvil = AnvilState.FromArray(again.Voxels);
         if (s.StepIndex >= s.Plan.Anvil.Count)
             FinishOrStop(s, AutoResultStatus.Finished);
+    }
+
+    private bool TryConsumeHotbarIngot(IServerPlayer player, BlockEntityAnvil anvil, out string message)
+    {
+        message = "Handwork: add a hot matching ingot to your hotbar and press auto again.";
+        try
+        {
+            var workStack = anvil.WorkItemStack;
+            if (workStack == null) return false;
+            if (workStack.Collectible is not ItemWorkItem wi || wi.isBlisterSteel) return false;
+            string? workMetal = workStack.Collectible.Variant?["metal"];
+            if (string.IsNullOrEmpty(workMetal)) return false;
+
+            var hotbar = player.InventoryManager?.GetOwnInventory(GlobalConstants.hotBarInvClassName);
+            if (hotbar == null) return false;
+
+            ItemSlot? chosen = null;
+            bool coldMatching = false;
+            for (int i = 0; i < hotbar.Count; i++)
+            {
+                var slot = hotbar[i];
+                if (slot?.Itemstack?.Collectible is not ItemIngot ingot) continue;
+                string? ingotMetal = ingot.Variant?["metal"];
+                if (!string.Equals(ingotMetal, workMetal, StringComparison.OrdinalIgnoreCase)) continue;
+                if (ingot.GetRequiredAnvilTier(slot.Itemstack) > anvil.OwnMetalTier) continue;
+                if (!ingot.CanWork(slot.Itemstack))
+                {
+                    coldMatching = true;
+                    continue;
+                }
+                chosen = slot;
+                break;
+            }
+
+            if (chosen == null)
+            {
+                if (coldMatching)
+                    message = "Handwork: the matching ingot is too cold. Reheat it or add a hot ingot and press auto again.";
+                else
+                    message = $"Handwork: add a hot {workMetal} ingot to your hotbar and press auto again.";
+                return false;
+            }
+
+            var ingotStack = chosen.Itemstack!;
+            var placed = ((IAnvilWorkable)ingotStack.Collectible).TryPlaceOn(ingotStack, anvil);
+            if (placed == null)
+            {
+                message = $"Handwork: add a hot {workMetal} ingot to your hotbar and press auto again.";
+                return false;
+            }
+
+            chosen.TakeOut(1);
+            chosen.MarkDirty();
+            anvil.CheckIfFinished(player);
+            ServerApi!.World.BlockAccessor.MarkBlockDirty(anvil.Pos);
+            ServerApi!.World.BlockAccessor.MarkBlockEntityDirty(anvil.Pos);
+            anvil.MarkDirty();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static int ModeForFace(IPlayer player, Direction wanted)
@@ -657,7 +740,8 @@ public partial class HandworkModSystem
             if (dto == null) { SendAutoResult(player, 0, AutoResultStatus.Rejected); return; }
             if (dto.Kind != (int)AnvilActionKind.Hit &&
                 dto.Kind != (int)AnvilActionKind.Upset &&
-                dto.Kind != (int)AnvilActionKind.Split)
+                dto.Kind != (int)AnvilActionKind.Split &&
+                dto.Kind != (int)AnvilActionKind.AddIngot)
             {
                 SendAutoResult(player, 0, AutoResultStatus.Rejected);
                 return;
@@ -774,6 +858,8 @@ public partial class HandworkModSystem
         }
     }
 }
+
+
 
 
 

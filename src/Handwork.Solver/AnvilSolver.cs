@@ -29,6 +29,8 @@ public sealed class AnvilSolverOptions
     public int MaxMacroRounds { get; init; } = 1200;
     public bool BeamFirst { get; init; } = false;
     public bool EnableBeamFallback { get; init; } = true;
+    public bool EnableAddIngot { get; init; } = true;
+    public int MaxIngotAdds { get; init; } = 3;
     public Action<string>? Trace { get; init; }
 }
 
@@ -80,7 +82,7 @@ public static class AnvilSolver
         int startMetal = current.CountMetal();
         int metalShort = Math.Max(0, targetCount - startMetal);
 
-        if (metalShort > 0)
+        if (metalShort > 0 && !options.EnableAddIngot)
         {
             return new AnvilSolveResult
             {
@@ -657,6 +659,8 @@ public static class AnvilSolver
             if (ct.IsCancellationRequested || sw.ElapsedMilliseconds > timeBudgetMs) return null;
 
             var nextDict = new Dictionary<AnvilState, MacroNode>(StateComparer.Instance);
+            var stagedNodes = new List<MacroNode>();
+            int stagedProbes = 0;
 
             foreach (var node in beam)
             {
@@ -801,6 +805,48 @@ public static class AnvilSolver
                     }
                 }
 
+                // Staged ingot addition: an ingot can be placed whenever the footprint has room.
+                if (opt.EnableAddIngot && metalCount < targetCount + 84)
+                {
+                    int addsUsed = 0;
+                    foreach (var st in node.Steps) if (st.Kind == AnvilActionKind.AddIngot) addsUsed++;
+                    if (addsUsed < opt.MaxIngotAdds)
+                    {
+                        var ns = state.Clone();
+                        int added = AnvilRules.AddVoxelsFromIngot(ns);
+                        if (added > 0 && ns.CountMetal() <= targetCount + 84)
+                        {
+                            if (AddMacroState(nextDict, node, ns, new List<AnvilStep> { AnvilStep.AddIngot() },
+                                    Heuristic(ns, target, targetCount), target, targetCount, visited, out var addGoal))
+                            {
+                                if (addGoal != null) return addGoal;
+                                if (nextDict.TryGetValue(ns, out var stagedNode)) stagedNodes.Add(stagedNode);
+                            }
+                            if (added >= 40 && stagedProbes < 3 && !ct.IsCancellationRequested)
+                            {
+                                stagedProbes++;
+                                var probePlan = new List<AnvilStep>(node.Steps.Count + 1);
+                                probePlan.AddRange(node.Steps);
+                                probePlan.Add(AnvilStep.AddIngot());
+                                var probeState = ns.Clone();
+                                var probeOpt = new AnvilSolverOptions
+                                {
+                                    MaxSteps = opt.MaxSteps,
+                                    MacroBeamWidth = 1,
+                                    MaxBeamDepth = 1,
+                                    TimeBudgetMs = 120,
+                                    MaxTransferBfsNodes = opt.MaxTransferBfsNodes,
+                                    MaxMacroRounds = opt.MaxMacroRounds,
+                                    EnableBeamFallback = false,
+                                    EnableAddIngot = false
+                                };
+                                if (MacroSolve(probeState, target, targetCount, probePlan, probeOpt, Stopwatch.StartNew(), ct))
+                                    return probePlan;
+                            }
+                        }
+                    }
+                }
+
                 // Split surplus metal candidates (best few by heuristic). Only trim once all
                 // target holes are filled: surplus metal may be needed as temporary scaffolding.
                 if (holes.Count == 0 && metalCount > targetCount && offSources.Count > 0)
@@ -874,6 +920,18 @@ public static class AnvilSolver
             candidates.Sort((a, b) => a.Score.CompareTo(b.Score));
             int take = Math.Min(width, candidates.Count);
             beam = candidates.GetRange(0, take);
+            if (stagedNodes.Count > 0)
+            {
+                stagedNodes.Sort((a, b) => a.Score.CompareTo(b.Score));
+                int keepStaged = 0;
+                foreach (var sn in stagedNodes)
+                {
+                    if (keepStaged >= 2) break;
+                    if (beam.Contains(sn)) continue;
+                    beam.Add(sn);
+                    keepStaged++;
+                }
+            }
             foreach (var node in beam) visited.Add(node.State);
 
             if (opt.Trace != null && (depth < 30 || depth % 5 == 0))
@@ -1088,4 +1146,8 @@ public static class AnvilSolver
         return null;
     }
 }
+
+
+
+
 
