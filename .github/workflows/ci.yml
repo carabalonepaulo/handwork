@@ -1,0 +1,145 @@
+name: Build
+
+on:
+  push:
+    branches: [main, nightly]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  STABLE_VS_VERSION: 1.22.7
+  PRE_VS_VERSION: 1.23.0-pre.4
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Resolve Vintage Story version
+        id: vs
+        shell: pwsh
+        run: |
+          $ref = "${{ github.ref_name }}"
+          $base = "${{ github.base_ref }}"
+          $isTag = "${{ github.ref_type }}" -eq "tag"
+          $isPre = $false
+          if ($isTag) {
+            $isPre = $ref -match '-'
+          } elseif ($ref -eq 'nightly' -or $base -eq 'nightly') {
+            $isPre = $true
+          }
+          if ($isPre) {
+            $version = "${{ env.PRE_VS_VERSION }}"
+            $folder = 'pre'
+          } else {
+            $version = "${{ env.STABLE_VS_VERSION }}"
+            $folder = 'stable'
+          }
+          $url = "https://cdn.vintagestory.at/gamefiles/$folder/vs_server_win-x64_$version.zip"
+          "vs_version=$version" >> $env:GITHUB_OUTPUT
+          "vs_url=$url" >> $env:GITHUB_OUTPUT
+          "is_pre=$($isPre.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          Write-Host "Using Vintage Story $version ($url)"
+
+      - name: Cache Vintage Story server files
+        id: cache-vs
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vs
+          key: vs-server-${{ steps.vs.outputs.vs_version }}
+
+      - name: Download Vintage Story server files
+        if: steps.cache-vs.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $zip = Join-Path $env:RUNNER_TEMP 'vs.zip'
+          $dest = Join-Path $env:RUNNER_TEMP 'vs'
+          New-Item -ItemType Directory -Path $dest -Force | Out-Null
+          Invoke-WebRequest -Uri "${{ steps.vs.outputs.vs_url }}" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          Remove-Item $zip -Force
+
+      - name: Set VINTAGE_STORY
+        shell: pwsh
+        run: |
+          "VINTAGE_STORY=$env:RUNNER_TEMP\vs" >> $env:GITHUB_ENV
+
+      - name: Read mod version
+        id: version
+        shell: pwsh
+        run: |
+          $info = Get-Content src/Handwork/modinfo.json -Raw | ConvertFrom-Json
+          "version=$($info.version)" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        run: dotnet build src/Handwork/Handwork.csproj -c Release
+
+      - name: Test
+        run: dotnet test tests/Handwork.Solver.Tests/Handwork.Solver.Tests.csproj -c Release
+
+      - name: Package zip
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $stage = Join-Path $env:RUNNER_TEMP 'stage'
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          $out = 'src\Handwork\bin\Release\Mods\mod'
+          foreach ($f in @('Handwork.dll', 'Handwork.Solver.dll', 'Handwork.deps.json', 'modinfo.json', 'modicon.png')) {
+            Copy-Item (Join-Path $out $f) $stage
+          }
+          Copy-Item README.md $stage
+          $zipPath = Join-Path $env:GITHUB_WORKSPACE "Handwork-$version.zip"
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
+          $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+          $zip.Entries | ForEach-Object { Write-Host $_.FullName $_.Length }
+          $zip.Dispose()
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Handwork-${{ steps.version.outputs.version }}
+          path: Handwork-${{ steps.version.outputs.version }}.zip
+          if-no-files-found: error
+
+      - name: Check tag matches mod version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $version = "${{ steps.version.outputs.version }}"
+          if ($tag -ne $version) {
+            throw "Tag v$tag does not match modinfo version $version"
+          }
+
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $vsVersion = "${{ steps.vs.outputs.vs_version }}"
+          $isPre = "${{ steps.vs.outputs.is_pre }}" -eq "true"
+          $title = "Handwork $version"
+          if ($isPre) { $title = "$title ($vsVersion nightly)" }
+          $zip = "Handwork-$version.zip"
+          $releaseArgs = @('release', 'create', "${{ github.ref_name }}", $zip, '--repo', "${{ github.repository }}", '--title', $title, '--generate-notes')
+          if ($isPre) { $releaseArgs += '--prerelease' }
+          gh @releaseArgs
