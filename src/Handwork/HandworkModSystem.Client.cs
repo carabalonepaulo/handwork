@@ -91,9 +91,35 @@ public partial class HandworkModSystem
         var capi = ClientApi;
         if (capi == null) return;
 
+        SyncInWorldMouseState(capi);
         EnsurePlayerAnimationHook(capi);
         CleanupExpiredAutoFx(capi);
         HandleAutoHotkey(capi);
+    }
+
+    // VS updates InWorldMouseState only when a mouse up/down is not consumed by a GUI. If the
+    // player opens a menu (e.g. Esc) while holding a mouse button and releases it over the GUI,
+    // InWorldMouseState can stay stuck down, causing held attacks to repeat forever and
+    // blocking other interactions after closing the menu. Clear in-world buttons only when
+    // world interaction is actually blocked (GUI open / focus lost). When MouseGrabbed is
+    // false but MouseWorldInteractAnyway is true, in-world held interactions are still active
+    // and must keep their mouse state (e.g. windowed/unfocused-not-blocking mouse setups).
+    private void SyncInWorldMouseState(ICoreClientAPI capi)
+    {
+        try
+        {
+            var input = capi.Input;
+            var inWorld = input?.InWorldMouseButton;
+            if (input == null || inWorld == null) return;
+            if (!input.MouseGrabbed && !input.MouseWorldInteractAnyway)
+            {
+                inWorld.Clear();
+            }
+        }
+        catch
+        {
+            // Never let mouse-state hygiene break client ticking.
+        }
     }
 
     // ------------------------------------------------------------------

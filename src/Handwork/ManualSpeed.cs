@@ -13,9 +13,30 @@ namespace Handwork;
 
 internal static class ManualClientPatches
 {
+    private static MethodInfo? _handleHandInteraction;
+
     public static void Apply(Harmony harmony, ICoreClientAPI api)
     {
         Type? type = AccessTools.TypeByName("Vintagestory.Client.NoObf.SystemMouseInWorldInteractions");
+        MethodInfo? mouseTick = type == null ? null : AccessTools.Method(type, "OnGameTick");
+        MethodInfo? handleInteraction = type == null ? null : AccessTools.Method(type, "HandleHandInteraction", new[] { typeof(float) });
+        if (mouseTick != null && handleInteraction != null)
+        {
+            _handleHandInteraction = handleInteraction;
+            try
+            {
+                harmony.Patch(mouseTick, postfix: new HarmonyMethod(typeof(ManualClientPatches), nameof(MouseTickPostfix)));
+            }
+            catch (Exception e)
+            {
+                api.Logger.Warning("[Handwork] Could not patch SystemMouseInWorldInteractions.OnGameTick: {0}", e.Message);
+            }
+        }
+        else
+        {
+            api.Logger.Warning("[Handwork] SystemMouseInWorldInteractions.OnGameTick/HandleHandInteraction not found; scythe GUI cancel disabled.");
+        }
+
         MethodInfo? method = type == null ? null : AccessTools.Method(type, "BuildRepeatDelay");
         if (method == null)
         {
@@ -36,6 +57,44 @@ internal static class ManualClientPatches
         PanningPacing.Patch(harmony, api);
         HoePacing.Patch(harmony, api);
         ScythePacing.Patch(harmony, api);
+    }
+
+    // When a GUI/menu opens while the scythe attack is active, cancel the held attack
+    // immediately instead of letting it finish its swing after the menu closes.
+    private static void MouseTickPostfix(object __instance, float dt)
+    {
+        try
+        {
+            var capi = HandworkModSystem.ClientApi;
+            if (capi == null || _handleHandInteraction == null) return;
+            if (capi.Input == null || capi.Input.MouseGrabbed || capi.Input.MouseWorldInteractAnyway) return;
+
+            var entity = capi.World?.Player?.Entity as EntityPlayer;
+            var controls = entity?.Controls;
+            if (entity == null || controls == null) return;
+            var handUse = controls.HandUse;
+            if (handUse != EnumHandInteract.HeldItemAttack && handUse != EnumHandInteract.HeldItemInteract) return;
+
+            var slot = capi.World?.Player?.InventoryManager?.ActiveHotbarSlot;
+            if (slot?.Itemstack?.Collectible is not ItemScythe) return;
+
+            capi.Input.InWorldMouseButton?.Clear();
+            controls.LeftMouseDown = false;
+            controls.RightMouseDown = false;
+            ScythePacing.MarkGuiCancel(entity.EntityId);
+            try
+            {
+                _handleHandInteraction.Invoke(__instance, new object[] { dt });
+            }
+            finally
+            {
+                ScythePacing.ClearGuiCancel(entity.EntityId);
+            }
+        }
+        catch
+        {
+            // Never let menu cancellation break client ticking.
+        }
     }
 
     private static bool BuildRepeatDelayPrefix(ref float __result)
@@ -329,7 +388,16 @@ internal static class ScythePacing
     public static float ScaleFor(float configuredMs) =>
         VanillaCycleMs / Math.Clamp(configuredMs, HandworkLimits.ScytheMinMs, HandworkLimits.IntervalMaxMs);
 
-    public static void Reset() => _patched = false;
+    public static void Reset()
+    {
+        _patched = false;
+        ForceCancels.Clear();
+    }
+
+    internal static void MarkGuiCancel(long entityId) => ForceCancels.Add(entityId);
+    internal static void ClearGuiCancel(long entityId) => ForceCancels.Remove(entityId);
+
+    private static readonly HashSet<long> ForceCancels = new();
 
     public static void Patch(Harmony harmony, ICoreAPI api)
     {
@@ -347,7 +415,9 @@ internal static class ScythePacing
         }
         try
         {
-            harmony.Patch(step, prefix: new HarmonyMethod(typeof(ScythePacing), nameof(AttackStepPrefix)));
+            harmony.Patch(step,
+                prefix: new HarmonyMethod(typeof(ScythePacing), nameof(AttackStepPrefix)),
+                postfix: new HarmonyMethod(typeof(ScythePacing), nameof(AttackStepPostfix)));
             harmony.Patch(stop, prefix: new HarmonyMethod(typeof(ScythePacing), nameof(AttackStopPrefix)));
         }
         catch (Exception e)
@@ -373,9 +443,23 @@ internal static class ScythePacing
         _patched = true;
     }
 
-    private static void AttackStepPrefix(ref float secondsPassed, EntityAgent byEntity)
+    private static bool AttackStepPrefix(ref float secondsPassed, EntityAgent byEntity, ref bool __result)
     {
+        if (byEntity?.World?.Side == EnumAppSide.Client && ForceCancels.Contains(byEntity.EntityId))
+        {
+            __result = false;
+            return false;
+        }
         secondsPassed *= ScaleFor(ConfigFor(byEntity).Scythe.IntervalMilliseconds);
+        return true;
+    }
+
+    private static void AttackStepPostfix(EntityAgent byEntity, ref bool __result)
+    {
+        if (byEntity?.World?.Side == EnumAppSide.Client && ForceCancels.Remove(byEntity.EntityId))
+        {
+            __result = false;
+        }
     }
 
     private static void AttackStopPrefix(ref float secondsPassed, EntityAgent byEntity)
