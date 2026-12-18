@@ -335,7 +335,7 @@ internal static class ScythePacing
     public static void Reset()
     {
         _patched = false;
-        ReleaseIterations.Clear();
+        ReleaseStates.Clear();
     }
 
     public static void Patch(Harmony harmony, ICoreAPI api)
@@ -379,7 +379,13 @@ internal static class ScythePacing
         }
     }
 
-    private static readonly Dictionary<long, int> ReleaseIterations = new();
+    private sealed class ReleaseState
+    {
+        public int Iteration;
+        public long ReleasedAtMs;
+    }
+
+    private static readonly Dictionary<long, ReleaseState> ReleaseStates = new();
 
     // Both client and server run the scythe held-hit animation; ItemScythe triggers its mow
     // from the animation's CurrentFrame on each side. Scaling the animation speed scales the
@@ -420,7 +426,7 @@ internal static class ScythePacing
             if (byEntity?.World?.Side != EnumAppSide.Client) return;
             if (byEntity.Controls?.LeftMouseDown == true)
             {
-                ReleaseIterations.Remove(byEntity.EntityId);
+                ReleaseStates.Remove(byEntity.EntityId);
                 return;
             }
 
@@ -428,20 +434,25 @@ internal static class ScythePacing
             RunningAnimation? anim = byEntity.AnimManager?.GetAnimationState(animCode);
             if (anim == null)
             {
+                // Let vanilla result apply until the animation state exists.
+                ReleaseStates.Remove(byEntity.EntityId);
+                return;
+            }
+
+            long now = Environment.TickCount64;
+            if (!ReleaseStates.TryGetValue(byEntity.EntityId, out ReleaseState? state))
+            {
+                ReleaseStates[byEntity.EntityId] = new ReleaseState { Iteration = anim.Iterations, ReleasedAtMs = now };
                 __result = true;
                 return;
             }
 
-            if (!ReleaseIterations.TryGetValue(byEntity.EntityId, out int releaseIter))
+            float configuredMs = Math.Clamp(HandworkModSystem.ClientConfig.Scythe.IntervalMilliseconds,
+                HandworkLimits.ScytheMinMs, HandworkLimits.IntervalMaxMs);
+            long timeoutMs = Math.Max(1500L, (long)(configuredMs * 2.5f));
+            if (anim.Iterations != state.Iteration || now - state.ReleasedAtMs >= timeoutMs)
             {
-                ReleaseIterations[byEntity.EntityId] = anim.Iterations;
-                __result = true;
-                return;
-            }
-
-            if (anim.Iterations != releaseIter)
-            {
-                ReleaseIterations.Remove(byEntity.EntityId);
+                ReleaseStates.Remove(byEntity.EntityId);
                 __result = false;
                 return;
             }
