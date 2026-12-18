@@ -97,12 +97,13 @@ public partial class HandworkModSystem
         HandleAutoHotkey(capi);
     }
 
-#pragma warning disable CS0618 // InputAPI.MouseButton is the raw button state; we need it to detect stale in-world state.
     // VS updates InWorldMouseState only when a mouse up/down is not consumed by a GUI. If the
     // player opens a menu (e.g. Esc) while holding a mouse button and releases it over the GUI,
     // InWorldMouseState can stay stuck down, causing held attacks/scythe to repeat forever and
-    // blocking other interactions after closing the menu. Clear in-world buttons whenever a GUI
-    // is open or the raw button is no longer held.
+    // blocking other interactions after closing the menu. Clear in-world buttons only when
+    // world interaction is actually blocked (GUI open / focus lost). When MouseGrabbed is
+    // false but MouseWorldInteractAnyway is true, in-world held interactions are still active
+    // and must keep their mouse state.
     private void SyncInWorldMouseState(ICoreClientAPI capi)
     {
         try
@@ -110,23 +111,16 @@ public partial class HandworkModSystem
             var input = capi.Input;
             var inWorld = input?.InWorldMouseButton;
             if (input == null || inWorld == null) return;
-            if (!input.MouseGrabbed)
+            if (!input.MouseGrabbed && !input.MouseWorldInteractAnyway)
             {
                 inWorld.Clear();
-                return;
             }
-            var raw = input.MouseButton;
-            if (raw == null) return;
-            if (!raw.Left) inWorld.Left = false;
-            if (!raw.Right) inWorld.Right = false;
-            if (!raw.Middle) inWorld.Middle = false;
         }
         catch
         {
             // Never let mouse-state hygiene break client ticking.
         }
     }
-#pragma warning restore CS0618
 
     // ------------------------------------------------------------------
     // Hammer swing animation scaling (only when looking at an anvil)
