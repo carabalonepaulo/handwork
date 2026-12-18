@@ -71,6 +71,7 @@ public partial class HandworkModSystem
         _autoTargetPos = null;
         _autoTargetKind = AutoSurfaceKind.None;
         UnhookPlayerAnimations();
+        ManualClientPatches.ResetHudHelpPin();
     }
 
     private void DisposeClient()

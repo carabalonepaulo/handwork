@@ -57,6 +57,98 @@ internal static class ManualClientPatches
         PanningPacing.Patch(harmony, api);
         HoePacing.Patch(harmony, api);
         ScythePacing.Patch(harmony, api);
+        PatchKnappingHelpFlicker(harmony, api);
+    }
+
+    private static bool _knapHelpPinned;
+    private static FieldInfo? _hudWiUtilField;
+    private static FieldInfo? _hudPrevHandUseField;
+
+    internal static void ResetHudHelpPin() => _knapHelpPinned = false;
+
+    // 1.23's HudHotbar recomposes the held-item help every time Controls.HandUse
+    // changes. Knapping toggles HandUse between HeldItemAttack and None every chip cycle
+    // (ItemFlint.OnHeldAttackStep returns false), so at fast manual intervals the
+    // "Place to begin knapping" hint flickers 10+ times per second. Pin the held help
+    // while aiming at a knapping surface with flint and skip the vanilla churn.
+    private static void PatchKnappingHelpFlicker(Harmony harmony, ICoreClientAPI api)
+    {
+        Type? hudType = AccessTools.TypeByName("Vintagestory.Client.NoObf.HudHotbar");
+        MethodInfo? tick = hudType == null ? null : AccessTools.Method(hudType, "OnGameTick", new[] { typeof(float) });
+        if (hudType == null || tick == null)
+        {
+            api.Logger.Warning("[Handwork] HudHotbar.OnGameTick not found; knapping help flicker fix disabled.");
+            return;
+        }
+        _hudWiUtilField = AccessTools.Field(hudType, "wiUtil");
+        _hudPrevHandUseField = AccessTools.Field(hudType, "previousHandUse");
+        try
+        {
+            harmony.Patch(tick, prefix: new HarmonyMethod(typeof(ManualClientPatches), nameof(HudHotbarOnGameTickPrefix)));
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch HudHotbar.OnGameTick: {0}", e.Message);
+        }
+    }
+
+    private static bool IsKnappingHelpContext(ICoreClientAPI capi)
+    {
+        var player = capi.World?.Player;
+        if (player == null) return false;
+        var slot = player.InventoryManager?.ActiveHotbarSlot;
+        var collectible = slot?.Itemstack?.Collectible;
+        if (collectible == null) return false;
+        var sel = player.CurrentBlockSelection;
+        if (sel?.Position == null) return false;
+        var be = capi.World?.BlockAccessor?.GetBlockEntity(sel.Position);
+        if (collectible is ItemFlint && be is BlockEntityKnappingSurface) return true;
+        if (collectible is ItemClay && be is BlockEntityClayForm) return true;
+        return false;
+    }
+
+    private static void ComposeHeldHelp(object hud, ICoreClientAPI capi)
+    {
+        var slot = capi.World?.Player?.InventoryManager?.ActiveHotbarSlot;
+        if (slot?.Itemstack?.Collectible == null) return;
+        var help = slot.Itemstack.Collectible.GetHeldInteractionHelp(slot);
+        var wiUtil = _hudWiUtilField?.GetValue(hud);
+        if (wiUtil == null) return;
+        var method = AccessTools.Method(wiUtil.GetType(), "ComposeBlockWorldInteractionHelp", new[] { typeof(WorldInteraction[]) });
+        method?.Invoke(wiUtil, new object?[] { help });
+    }
+
+    private static bool HudHotbarOnGameTickPrefix(object __instance)
+    {
+        try
+        {
+            var capi = HandworkModSystem.ClientApi;
+            if (capi == null) return true;
+            if (IsKnappingHelpContext(capi))
+            {
+                if (!_knapHelpPinned)
+                {
+                    _knapHelpPinned = true;
+                    ComposeHeldHelp(__instance, capi);
+                }
+                return false;
+            }
+            if (_knapHelpPinned)
+            {
+                _knapHelpPinned = false;
+                if (_hudPrevHandUseField != null)
+                {
+                    var handUse = (capi.World?.Player?.Entity as EntityPlayer)?.Controls?.HandUse ?? EnumHandInteract.None;
+                    var sentinel = handUse == EnumHandInteract.None ? EnumHandInteract.HeldItemAttack : EnumHandInteract.None;
+                    _hudPrevHandUseField.SetValue(__instance, sentinel);
+                }
+            }
+        }
+        catch
+        {
+            // Never let a HUD fix break hotbar ticking.
+        }
+        return true;
     }
 
     // When a GUI/menu opens while the scythe attack is active, cancel the held attack
