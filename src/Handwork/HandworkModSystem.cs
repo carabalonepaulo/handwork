@@ -154,7 +154,8 @@ public partial class HandworkModSystem : ModSystem
                     PanningMs = Config.Panning.IntervalMilliseconds,
                     ChiselingMs = Config.Chiseling.IntervalMilliseconds,
                     HoeMs = Config.Hoe.IntervalMilliseconds,
-                    ScytheMs = Config.Scythe.IntervalMilliseconds
+                    ScytheMs = Config.Scythe.IntervalMilliseconds,
+                    ScytheStopOnRelease = Config.Scythe.StopOnRelease
                 });
             }
             catch (Exception e)
@@ -177,7 +178,8 @@ public partial class HandworkModSystem : ModSystem
         Config.Panning.IntervalMilliseconds == ClientConfig.Panning.IntervalMilliseconds &&
         Config.Chiseling.IntervalMilliseconds == ClientConfig.Chiseling.IntervalMilliseconds &&
         Config.Hoe.IntervalMilliseconds == ClientConfig.Hoe.IntervalMilliseconds &&
-        Config.Scythe.IntervalMilliseconds == ClientConfig.Scythe.IntervalMilliseconds;
+        Config.Scythe.IntervalMilliseconds == ClientConfig.Scythe.IntervalMilliseconds &&
+        Config.Scythe.StopOnRelease == ClientConfig.Scythe.StopOnRelease;
 
     private void OnConfigChangeRequestPacket(IServerPlayer player, ConfigChangeRequestPacket packet)
     {
@@ -218,7 +220,8 @@ public partial class HandworkModSystem : ModSystem
             },
             Scythe = new ScytheConfig
             {
-                IntervalMilliseconds = packet.ScytheMs
+                IntervalMilliseconds = packet.ScytheMs,
+                StopOnRelease = packet.ScytheStopOnRelease
             }
         };
         incoming.Normalize();
@@ -234,7 +237,8 @@ public partial class HandworkModSystem : ModSystem
             incoming.Panning.IntervalMilliseconds == ServerConfig.Panning.IntervalMilliseconds &&
             incoming.Chiseling.IntervalMilliseconds == ServerConfig.Chiseling.IntervalMilliseconds &&
             incoming.Hoe.IntervalMilliseconds == ServerConfig.Hoe.IntervalMilliseconds &&
-            incoming.Scythe.IntervalMilliseconds == ServerConfig.Scythe.IntervalMilliseconds)
+            incoming.Scythe.IntervalMilliseconds == ServerConfig.Scythe.IntervalMilliseconds &&
+            incoming.Scythe.StopOnRelease == ServerConfig.Scythe.StopOnRelease)
             return;
 
         ApplyServerConfigMutation(cfg => cfg.CopyFrom(incoming));
@@ -260,7 +264,8 @@ public partial class HandworkModSystem : ModSystem
         PanningMs = ServerConfig.Panning.IntervalMilliseconds,
         ChiselingMs = ServerConfig.Chiseling.IntervalMilliseconds,
         HoeMs = ServerConfig.Hoe.IntervalMilliseconds,
-        ScytheMs = ServerConfig.Scythe.IntervalMilliseconds
+        ScytheMs = ServerConfig.Scythe.IntervalMilliseconds,
+        ScytheStopOnRelease = ServerConfig.Scythe.StopOnRelease
     };
 
     private void BumpAndBroadcast()
@@ -318,7 +323,8 @@ public partial class HandworkModSystem : ModSystem
             },
             Scythe = new ScytheConfig
             {
-                IntervalMilliseconds = packet.ScytheMs
+                IntervalMilliseconds = packet.ScytheMs,
+                StopOnRelease = packet.ScytheStopOnRelease
             }
         };
         ClientConfig.Normalize();

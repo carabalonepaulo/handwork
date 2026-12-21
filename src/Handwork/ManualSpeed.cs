@@ -583,6 +583,22 @@ internal static class ScythePacing
         }
     }
 
+    // Opt-in non-vanilla behaviour: when StopOnRelease is enabled, releasing the left mouse
+    // button ends the active swing immediately (like the GUI cancel path) instead of letting
+    // the current animation iteration finish. Only reads input/controls state; never clears
+    // or rewrites mouse state.
+    private static bool ShouldStopImmediatelyOnRelease(EntityAgent byEntity)
+    {
+        var controls = byEntity.Controls;
+        if (controls == null) return false;
+        if (!HandworkModSystem.ClientConfig.Scythe.StopOnRelease) return false;
+        if (controls.LeftMouseDown) return false;
+        var buttons = HandworkModSystem.ClientApi?.Input?.InWorldMouseButton;
+        if (buttons == null) return false;
+        if (buttons.Left) return false;
+        return true;
+    }
+
     // Vanilla ItemScythe.OnHeldAttackStep returns secondsPassed < 2f on the client and
     // OnHeldAttackCancel returns false, so a single click / release keeps the attack (and
     // its looping animation) running for up to 2 seconds. With a fast scythe interval that
@@ -595,6 +611,12 @@ internal static class ScythePacing
         {
             if (byEntity?.World?.Side != EnumAppSide.Client) return;
             if (ForceCancels.Remove(byEntity.EntityId))
+            {
+                ReleaseStates.Remove(byEntity.EntityId);
+                __result = false;
+                return;
+            }
+            if (ShouldStopImmediatelyOnRelease(byEntity))
             {
                 ReleaseStates.Remove(byEntity.EntityId);
                 __result = false;
@@ -652,6 +674,11 @@ internal static class ScythePacing
             if (byEntity is not EntityPlayer player || player.ServerControls?.LeftMouseDown == true) return;
             if (slot?.Itemstack == null) return;
             if (byEntity.Attributes.GetBool("didPassScytheFrame", false)) return;
+            // With StopOnRelease an early release cancels the swing before the mow frame, so
+            // there is no pending mow to catch up. Only catch up when the server animation
+            // itself has reached the mow frame (frame 14).
+            if (HandworkModSystem.ServerConfig.Scythe.StopOnRelease && !ServerScytheReachedMowFrame(byEntity, slot))
+                return;
 
             Block block = byEntity.World.BlockAccessor.GetBlock(blockSelection.Position);
             if (!__instance.CanMultiBreak(block)) return;
@@ -668,5 +695,12 @@ internal static class ScythePacing
         {
             // Never break scythe stop handling.
         }
+    }
+
+    private static bool ServerScytheReachedMowFrame(EntityAgent byEntity, ItemSlot slot)
+    {
+        string animCode = slot?.Itemstack?.Collectible?.HeldTpHitAnimation ?? "scythe";
+        RunningAnimation? anim = byEntity.AnimManager?.GetAnimationState(animCode);
+        return anim != null && anim.CurrentFrame >= 14f;
     }
 }

@@ -89,7 +89,7 @@ public partial class HandworkModSystem
                 "panning" => TextCommandResult.Success($"Panning: interval={ServerConfig.Panning.IntervalMilliseconds:0.###}ms"),
                 "chiseling" => TextCommandResult.Success($"Chiseling: interval={ServerConfig.Chiseling.IntervalMilliseconds:0.###}ms"),
                 "hoe" => TextCommandResult.Success($"Hoe: interval={ServerConfig.Hoe.IntervalMilliseconds:0.###}ms"),
-                "scythe" => TextCommandResult.Success($"Scythe: interval={ServerConfig.Scythe.IntervalMilliseconds:0.###}ms"),
+                "scythe" => TextCommandResult.Success($"Scythe: interval={ServerConfig.Scythe.IntervalMilliseconds:0.###}ms stopOnRelease={ServerConfig.Scythe.StopOnRelease}"),
                 _ => TextCommandResult.Error("Unknown system. Use knapping, clayforming, smithing, panning, chiseling, hoe or scythe.")
             };
         }
@@ -127,7 +127,7 @@ public partial class HandworkModSystem
             if (a.Contains('.') || a.Contains('/'))
             {
                 var parts = a.Split('.', '/');
-                if (parts.Length != 2) return TextCommandResult.Error("Usage: /handwork config set <system> <manual|autointerval|interval|auto> <value>  (intervals in ms)");
+                if (parts.Length != 2) return TextCommandResult.Error("Usage: /handwork config set <system> <manual|autointerval|interval|auto|stoponrelease> <value>  (intervals in ms)");
                 systemName = parts[0];
                 key = parts[1];
                 value = b;
@@ -141,10 +141,22 @@ public partial class HandworkModSystem
             systemName = GetSystem(systemName.ToLowerInvariant());
             key = NormalizeKey(key);
             if (systemName == null || key == null || string.IsNullOrEmpty(value))
-                return TextCommandResult.Error("Usage: /handwork config set <knapping|clayforming|smithing> <manual|autointerval|interval|auto> <value>  or  /handwork config set <panning|chiseling|hoe|scythe> interval <value>");
+                return TextCommandResult.Error("Usage: /handwork config set <knapping|clayforming|smithing> <manual|autointerval|interval|auto> <value>  or  /handwork config set <panning|chiseling|hoe|scythe> interval <value>  or  /handwork config set scythe stoponrelease <true|false>");
 
             if (systemName is "panning" or "chiseling" or "hoe" or "scythe")
             {
+                if (systemName == "scythe" && key == "stoponrelease")
+                {
+                    string lower = value.ToLowerInvariant();
+                    bool flag;
+                    if (lower is "true" or "1" or "on" or "yes") flag = true;
+                    else if (lower is "false" or "0" or "off" or "no") flag = false;
+                    else return TextCommandResult.Error("StopOnRelease must be true or false.");
+                    ApplyServerConfigMutation(cfg => cfg.Scythe.StopOnRelease = flag);
+                    return TextCommandResult.Success("Config updated.\n" + DescribeConfig(ServerConfig));
+                }
+                if (systemName == "scythe" && key != "interval")
+                    return TextCommandResult.Error("scythe supports the 'interval' and 'stoponrelease' keys (e.g. /handwork config set scythe interval 800 or /handwork config set scythe stoponrelease true).");
                 if (key != "interval")
                     return TextCommandResult.Error($"{systemName} only supports the 'interval' key (e.g. /handwork config set {systemName} interval 250).");
                 if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float singleMs) || float.IsNaN(singleMs) || float.IsInfinity(singleMs))
@@ -160,6 +172,9 @@ public partial class HandworkModSystem
                     ApplyServerConfigMutation(cfg => cfg.Scythe.IntervalMilliseconds = singleMs);
                 return TextCommandResult.Success("Config updated.\n" + DescribeConfig(ServerConfig));
             }
+
+            if (key == "stoponrelease")
+                return TextCommandResult.Error("stoponrelease is only supported for scythe.");
 
             if (key is "manual" or "autointerval" or "interval")
             {
@@ -229,6 +244,7 @@ public partial class HandworkModSystem
         "manual" or "manualinterval" or "manualms" or "manualmilliseconds" => "manual",
         "autointerval" or "autointervalms" or "autodelay" or "automs" => "autointerval",
         "auto" or "autoenabled" => "auto",
+        "stoponrelease" or "stoponmouserelease" or "immediate" => "stoponrelease",
         _ => null
     };
 
@@ -239,7 +255,7 @@ public partial class HandworkModSystem
         $"Panning: interval={cfg.Panning.IntervalMilliseconds:0.###}ms\n" +
         $"Chiseling: interval={cfg.Chiseling.IntervalMilliseconds:0.###}ms\n" +
         $"Hoe: interval={cfg.Hoe.IntervalMilliseconds:0.###}ms\n" +
-        $"Scythe: interval={cfg.Scythe.IntervalMilliseconds:0.###}ms";
+        $"Scythe: interval={cfg.Scythe.IntervalMilliseconds:0.###}ms stopOnRelease={cfg.Scythe.StopOnRelease}";
 
     private void ApplyServerConfigMutation(Action<HandworkConfig> mutate)
     {

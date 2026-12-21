@@ -81,6 +81,10 @@ public sealed class ScytheConfig
     [Description("Time in milliseconds for one scythe swing while holding left click (one mowing action per swing). Vanilla: ~1733 ms. Minimum 150 ms.")]
     [DefaultValue(1733f)]
     public float IntervalMilliseconds { get; set; } = 1733f;
+
+    [Description("Stop the scythe swing immediately when the left mouse button is released instead of finishing the swing animation. Vanilla: false (the swing finishes).")]
+    [DefaultValue(false)]
+    public bool StopOnRelease { get; set; } = false;
 }
 
 /// <summary>
@@ -142,6 +146,10 @@ public sealed class HandworkConfigFlat
     [DefaultValue(1733f)]
     public float ScytheIntervalMilliseconds { get; set; } = 1733f;
 
+    [Description("Stop the scythe swing immediately when the left mouse button is released instead of finishing the swing animation. Vanilla: false (the swing finishes).")]
+    [DefaultValue(false)]
+    public bool ScytheStopOnRelease { get; set; } = false;
+
     public static HandworkConfigFlat FromNested(HandworkConfig c) => new()
     {
         KnappingManualIntervalMilliseconds = c.Knapping.ManualIntervalMilliseconds,
@@ -156,7 +164,8 @@ public sealed class HandworkConfigFlat
         PanningIntervalMilliseconds = c.Panning.IntervalMilliseconds,
         ChiselingIntervalMilliseconds = c.Chiseling.IntervalMilliseconds,
         HoeIntervalMilliseconds = c.Hoe.IntervalMilliseconds,
-        ScytheIntervalMilliseconds = c.Scythe.IntervalMilliseconds
+        ScytheIntervalMilliseconds = c.Scythe.IntervalMilliseconds,
+        ScytheStopOnRelease = c.Scythe.StopOnRelease
     };
 
     public void CopyFromNested(HandworkConfig c)
@@ -174,6 +183,7 @@ public sealed class HandworkConfigFlat
         ChiselingIntervalMilliseconds = c.Chiseling.IntervalMilliseconds;
         HoeIntervalMilliseconds = c.Hoe.IntervalMilliseconds;
         ScytheIntervalMilliseconds = c.Scythe.IntervalMilliseconds;
+        ScytheStopOnRelease = c.Scythe.StopOnRelease;
     }
 
     public HandworkConfig ToNested() => new()
@@ -210,7 +220,8 @@ public sealed class HandworkConfigFlat
         },
         Scythe = new ScytheConfig
         {
-            IntervalMilliseconds = ScytheIntervalMilliseconds
+            IntervalMilliseconds = ScytheIntervalMilliseconds,
+            StopOnRelease = ScytheStopOnRelease
         }
     };
 }
@@ -259,7 +270,8 @@ public sealed class HandworkConfig
         },
         Scythe = new ScytheConfig
         {
-            IntervalMilliseconds = Scythe.IntervalMilliseconds
+            IntervalMilliseconds = Scythe.IntervalMilliseconds,
+            StopOnRelease = Scythe.StopOnRelease
         }
     };
 
@@ -278,6 +290,7 @@ public sealed class HandworkConfig
         Chiseling.IntervalMilliseconds = other.Chiseling.IntervalMilliseconds;
         Hoe.IntervalMilliseconds = other.Hoe.IntervalMilliseconds;
         Scythe.IntervalMilliseconds = other.Scythe.IntervalMilliseconds;
+        Scythe.StopOnRelease = other.Scythe.StopOnRelease;
     }
 
     /// <summary>Clamp invalid values loaded from disk/old/malformed config. Returns true if anything changed.</summary>

@@ -19,6 +19,7 @@ public sealed class ConfigSnapshotPacket
     [ProtoMember(12)] public float ChiselingMs { get; set; }
     [ProtoMember(13)] public float HoeMs { get; set; }
     [ProtoMember(14)] public float ScytheMs { get; set; }
+    [ProtoMember(15)] public bool ScytheStopOnRelease { get; set; }
 }
 
 [ProtoContract]
@@ -37,6 +38,7 @@ public sealed class ConfigChangeRequestPacket
     [ProtoMember(11)] public float ChiselingMs { get; set; }
     [ProtoMember(12)] public float HoeMs { get; set; }
     [ProtoMember(13)] public float ScytheMs { get; set; }
+    [ProtoMember(14)] public bool ScytheStopOnRelease { get; set; }
 }
 
 [ProtoContract]
