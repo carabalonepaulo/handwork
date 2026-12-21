@@ -20,6 +20,30 @@ public sealed class ConfigSnapshotPacket
     [ProtoMember(13)] public float HoeMs { get; set; }
     [ProtoMember(14)] public float ScytheMs { get; set; }
     [ProtoMember(15)] public bool ScytheStopOnRelease { get; set; }
+    [ProtoMember(16)] public float IgnitionTimeScaleMs { get; set; }
+    [ProtoMember(17)] public float IgnitionFirestarterRollChanceMs { get; set; }
+    [ProtoMember(18)] public float IgnitionTorchActionMillisecondsMs { get; set; }
+    [ProtoMember(19)] public float IgnitionFirestarterFirepitMillisecondsMs { get; set; }
+    [ProtoMember(20)] public float IgnitionFirestarterCharcoalPitMillisecondsMs { get; set; }
+    [ProtoMember(21)] public float IgnitionFirestarterPitKilnMillisecondsMs { get; set; }
+    [ProtoMember(22)] public float IgnitionFirestarterClayOvenMillisecondsMs { get; set; }
+    [ProtoMember(23)] public float IgnitionFirestarterBloomeryMillisecondsMs { get; set; }
+    [ProtoMember(24)] public float IgnitionFirestarterVerticalBoilerMillisecondsMs { get; set; }
+    [ProtoMember(25)] public float IgnitionFirestarterCoalPileMillisecondsMs { get; set; }
+    [ProtoMember(26)] public float IgnitionFirestarterGroundStorageMillisecondsMs { get; set; }
+    [ProtoMember(27)] public float IgnitionFirestarterForgeMillisecondsMs { get; set; }
+    [ProtoMember(28)] public float IgnitionFirestarterBombMillisecondsMs { get; set; }
+    [ProtoMember(29)] public float IgnitionFirestarterGasifierMillisecondsMs { get; set; }
+    [ProtoMember(30)] public float IgnitionFirestarterExtinctTorchMillisecondsMs { get; set; }
+    [ProtoMember(31)] public float IgnitionLightTorchFromFirepitMillisecondsMs { get; set; }
+    [ProtoMember(32)] public float IgnitionLightTorchFromCharcoalPitMillisecondsMs { get; set; }
+    [ProtoMember(33)] public float IgnitionLightTorchFromPitKilnMillisecondsMs { get; set; }
+    [ProtoMember(34)] public float IgnitionLightTorchFromClayOvenMillisecondsMs { get; set; }
+    [ProtoMember(35)] public float IgnitionLightTorchFromCoalPileMillisecondsMs { get; set; }
+    [ProtoMember(36)] public float IgnitionLightTorchFromForgeMillisecondsMs { get; set; }
+    [ProtoMember(37)] public float IgnitionLightTorchFromBoilerMillisecondsMs { get; set; }
+    [ProtoMember(38)] public float IgnitionLightTorchFromGasifierMillisecondsMs { get; set; }
+    [ProtoMember(39)] public float IgnitionLightTorchFromTorchMillisecondsMs { get; set; }
 }
 
 [ProtoContract]
@@ -39,6 +63,30 @@ public sealed class ConfigChangeRequestPacket
     [ProtoMember(12)] public float HoeMs { get; set; }
     [ProtoMember(13)] public float ScytheMs { get; set; }
     [ProtoMember(14)] public bool ScytheStopOnRelease { get; set; }
+    [ProtoMember(15)] public float IgnitionTimeScaleMs { get; set; }
+    [ProtoMember(16)] public float IgnitionFirestarterRollChanceMs { get; set; }
+    [ProtoMember(17)] public float IgnitionTorchActionMillisecondsMs { get; set; }
+    [ProtoMember(18)] public float IgnitionFirestarterFirepitMillisecondsMs { get; set; }
+    [ProtoMember(19)] public float IgnitionFirestarterCharcoalPitMillisecondsMs { get; set; }
+    [ProtoMember(20)] public float IgnitionFirestarterPitKilnMillisecondsMs { get; set; }
+    [ProtoMember(21)] public float IgnitionFirestarterClayOvenMillisecondsMs { get; set; }
+    [ProtoMember(22)] public float IgnitionFirestarterBloomeryMillisecondsMs { get; set; }
+    [ProtoMember(23)] public float IgnitionFirestarterVerticalBoilerMillisecondsMs { get; set; }
+    [ProtoMember(24)] public float IgnitionFirestarterCoalPileMillisecondsMs { get; set; }
+    [ProtoMember(25)] public float IgnitionFirestarterGroundStorageMillisecondsMs { get; set; }
+    [ProtoMember(26)] public float IgnitionFirestarterForgeMillisecondsMs { get; set; }
+    [ProtoMember(27)] public float IgnitionFirestarterBombMillisecondsMs { get; set; }
+    [ProtoMember(28)] public float IgnitionFirestarterGasifierMillisecondsMs { get; set; }
+    [ProtoMember(29)] public float IgnitionFirestarterExtinctTorchMillisecondsMs { get; set; }
+    [ProtoMember(30)] public float IgnitionLightTorchFromFirepitMillisecondsMs { get; set; }
+    [ProtoMember(31)] public float IgnitionLightTorchFromCharcoalPitMillisecondsMs { get; set; }
+    [ProtoMember(32)] public float IgnitionLightTorchFromPitKilnMillisecondsMs { get; set; }
+    [ProtoMember(33)] public float IgnitionLightTorchFromClayOvenMillisecondsMs { get; set; }
+    [ProtoMember(34)] public float IgnitionLightTorchFromCoalPileMillisecondsMs { get; set; }
+    [ProtoMember(35)] public float IgnitionLightTorchFromForgeMillisecondsMs { get; set; }
+    [ProtoMember(36)] public float IgnitionLightTorchFromBoilerMillisecondsMs { get; set; }
+    [ProtoMember(37)] public float IgnitionLightTorchFromGasifierMillisecondsMs { get; set; }
+    [ProtoMember(38)] public float IgnitionLightTorchFromTorchMillisecondsMs { get; set; }
 }
 
 [ProtoContract]

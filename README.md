@@ -31,6 +31,10 @@ All intervals are in milliseconds (0.1-5000; Scythe minimum 150). Panning, chise
 
 Auto mode is disabled by default (`AutoEnabled: false`); enable it per system in the config. Hold `R` (rebindable) while looking at a knapping surface, clay formation, or anvil to automatically complete the current recipe. For anvil recipes that require additional metal, keep heated ingots of the matching metal in your hotbar.
 
+## Ignition timing
+
+`Ignition.TimeScale` (default `1.0`, range 0.1-10) multiplies every ignition time: effective time = individual milliseconds * TimeScale, clamped to 0.1-5000 ms (0.5 = twice as fast, 2.0 = twice as slow). `Ignition.FirestarterRollChance` (default `0.25`, range 0.1-1.0) is the chance that a firestarter attempt succeeds per stop; `1.0` always ignites on the first attempt. `Ignition.TorchActionMilliseconds` (default `3200`) is the lit-torch ignition/generic fire placement hold time. The individual `Firestarter*Milliseconds` and `LightTorchFrom*Milliseconds` values default to vanilla timings; use the config screen, `ModConfig/handwork.json`, or `/handwork config get ignition` / `/handwork config set ignition <key> <value>`.
+
 ## Commands
 
 ```

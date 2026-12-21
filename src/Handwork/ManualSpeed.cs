@@ -8,6 +8,7 @@ using Vintagestory.API.Config;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 using Vintagestory.GameContent;
+using Vintagestory.API.Util;
 
 namespace Handwork;
 
@@ -57,6 +58,7 @@ internal static class ManualClientPatches
         PanningPacing.Patch(harmony, api);
         HoePacing.Patch(harmony, api);
         ScythePacing.Patch(harmony, api);
+        IgnitionPacing.Patch(harmony, api);
     }
 
     // When a GUI/menu opens while the scythe attack is active, cancel the held attack
@@ -165,6 +167,7 @@ internal static class ManualServerPatches
         PanningPacing.Patch(harmony, api);
         HoePacing.Patch(harmony, api);
         ScythePacing.Patch(harmony, api);
+        IgnitionPacing.Patch(harmony, api);
     }
 
     private const int ChiselUseOverPacketId = 1010;
@@ -584,4 +587,316 @@ internal static class ScythePacing
     private static bool IsScytheHitAnim(string codeOrAnim) =>
         codeOrAnim.Equals("scythe", StringComparison.OrdinalIgnoreCase) ||
         codeOrAnim.StartsWith("scythe-", StringComparison.OrdinalIgnoreCase);
+}
+
+internal static class IgnitionPacing
+{
+    private const float VanillaTorchActionMs = 3200f;
+    private static bool _patched;
+    private static FieldInfo? _igniteAnimationField;
+    private static readonly Dictionary<long, long> LastFirestarterAttemptMs = new();
+
+    public static void Reset()
+    {
+        _patched = false;
+        LastFirestarterAttemptMs.Clear();
+    }
+
+    public static void Patch(Harmony harmony, ICoreAPI api)
+    {
+        if (_patched) return;
+
+        var stepArgs = new[]
+        {
+            typeof(float), typeof(ItemSlot), typeof(EntityAgent), typeof(BlockSelection), typeof(EntitySelection)
+        };
+
+        try
+        {
+            MethodInfo? step = AccessTools.Method(typeof(ItemFirestarter), "OnHeldInteractStep", stepArgs);
+            MethodInfo? stop = AccessTools.Method(typeof(ItemFirestarter), "OnHeldInteractStop", stepArgs);
+            if (step == null || stop == null)
+            {
+                api.Logger.Warning("[Handwork] ItemFirestarter held-use methods not found; firestarter ignition pacing disabled.");
+            }
+            else
+            {
+                _igniteAnimationField = AccessTools.Field(typeof(ItemFirestarter), "igniteAnimation");
+                harmony.Patch(step, prefix: new HarmonyMethod(typeof(IgnitionPacing), nameof(FirestarterStepPrefix)));
+                harmony.Patch(stop, prefix: new HarmonyMethod(typeof(IgnitionPacing), nameof(FirestarterStopPrefix)));
+            }
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch ItemFirestarter: {0}", e.Message);
+        }
+
+        var behaviorArgs = new[]
+        {
+            typeof(float), typeof(ItemSlot), typeof(EntityAgent), typeof(BlockSelection), typeof(EntitySelection), typeof(EnumHandling).MakeByRefType()
+        };
+
+        try
+        {
+            MethodInfo? step = AccessTools.Method(typeof(BlockBehaviorCanIgnite), "OnHeldInteractStep", behaviorArgs);
+            MethodInfo? stop = AccessTools.Method(typeof(BlockBehaviorCanIgnite), "OnHeldInteractStop", behaviorArgs);
+            if (step == null || stop == null)
+            {
+                api.Logger.Warning("[Handwork] BlockBehaviorCanIgnite held-use methods not found; torch ignition pacing disabled.");
+            }
+            else
+            {
+                harmony.Patch(step, prefix: new HarmonyMethod(typeof(IgnitionPacing), nameof(TorchBehaviorStepPrefix)));
+                harmony.Patch(stop, prefix: new HarmonyMethod(typeof(IgnitionPacing), nameof(TorchBehaviorStopPrefix)));
+            }
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch BlockBehaviorCanIgnite: {0}", e.Message);
+        }
+
+        try
+        {
+            MethodInfo? step = AccessTools.Method(typeof(BlockTorch), "OnHeldInteractStep", stepArgs);
+            if (step == null)
+            {
+                api.Logger.Warning("[Handwork] BlockTorch.OnHeldInteractStep not found; held torch lighting pacing disabled.");
+            }
+            else
+            {
+                harmony.Patch(step, prefix: new HarmonyMethod(typeof(IgnitionPacing), nameof(HeldExtinctTorchStepPrefix)));
+            }
+        }
+        catch (Exception e)
+        {
+            api.Logger.Warning("[Handwork] Could not patch BlockTorch: {0}", e.Message);
+        }
+
+        _patched = true;
+    }
+
+    private static HandworkConfig ConfigFor(EntityAgent? byEntity) =>
+        byEntity?.World?.Side == EnumAppSide.Server
+            ? HandworkModSystem.ServerConfig
+            : HandworkModSystem.ClientConfig;
+
+    private static float EffectiveMs(float configuredMs, float timeScale)
+    {
+        float scale = Math.Clamp(timeScale, 0.1f, 10f);
+        float effective = Math.Clamp(configuredMs * scale, HandworkLimits.IntervalMinMs, HandworkLimits.IntervalMaxMs);
+        return effective < HandworkLimits.IntervalMinMs ? HandworkLimits.IntervalMinMs : effective;
+    }
+
+    private static float FirestarterFactor(IgnitionConfig cfg, Block target)
+    {
+        float vanilla = FirestarterVanillaMs(target) ?? 0f;
+        if (vanilla <= 0f)
+            return 1f / Math.Clamp(cfg.TimeScale, 0.1f, 10f);
+        float configured = FirestarterConfiguredMs(cfg, target);
+        float effective = EffectiveMs(configured, cfg.TimeScale);
+        return vanilla / effective;
+    }
+
+    private static float LightTorchFactor(IgnitionConfig cfg, Block target)
+    {
+        float vanilla = LightTorchVanillaMs(target) ?? 0f;
+        if (vanilla <= 0f)
+            return 1f / Math.Clamp(cfg.TimeScale, 0.1f, 10f);
+        float configured = LightTorchConfiguredMs(cfg, target);
+        float effective = EffectiveMs(configured, cfg.TimeScale);
+        return vanilla / effective;
+    }
+
+    private static float TorchActionFactor(IgnitionConfig cfg)
+    {
+        float effective = EffectiveMs(cfg.TorchActionMilliseconds, cfg.TimeScale);
+        return VanillaTorchActionMs / effective;
+    }
+
+    private static float? FirestarterVanillaMs(Block block) => block switch
+    {
+        BlockFirepit => 3000f,
+        BlockCharcoalPit => 3000f,
+        BlockPitkiln => 4000f,
+        BlockClayOven => 4000f,
+        BlockBloomery => 4000f,
+        BlockBoiler => 4000f,
+        BlockCoalPile => 1500f,
+        BlockGroundStorage => 1500f,
+        BlockForge => 1500f,
+        BlockBomb => 750f,
+        BlockGasifier => 2000f,
+        BlockTorch => 1000f,
+        _ => null
+    };
+
+    private static float FirestarterConfiguredMs(IgnitionConfig cfg, Block block) => block switch
+    {
+        BlockFirepit => cfg.FirestarterFirepitMilliseconds,
+        BlockCharcoalPit => cfg.FirestarterCharcoalPitMilliseconds,
+        BlockPitkiln => cfg.FirestarterPitKilnMilliseconds,
+        BlockClayOven => cfg.FirestarterClayOvenMilliseconds,
+        BlockBloomery => cfg.FirestarterBloomeryMilliseconds,
+        BlockBoiler => cfg.FirestarterVerticalBoilerMilliseconds,
+        BlockCoalPile => cfg.FirestarterCoalPileMilliseconds,
+        BlockGroundStorage => cfg.FirestarterGroundStorageMilliseconds,
+        BlockForge => cfg.FirestarterForgeMilliseconds,
+        BlockBomb => cfg.FirestarterBombMilliseconds,
+        BlockGasifier => cfg.FirestarterGasifierMilliseconds,
+        BlockTorch => cfg.FirestarterExtinctTorchMilliseconds,
+        _ => 0f
+    };
+
+    private static float? LightTorchVanillaMs(Block block) => block switch
+    {
+        BlockFirepit => 2000f,
+        BlockCharcoalPit => 2000f,
+        BlockPitkiln => 2000f,
+        BlockClayOven => 2000f,
+        BlockCoalPile => 2000f,
+        BlockForge => 2000f,
+        BlockBoiler => 3000f,
+        BlockGasifier => 3000f,
+        BlockTorch => 2000f,
+        _ => null
+    };
+
+    private static float LightTorchConfiguredMs(IgnitionConfig cfg, Block block) => block switch
+    {
+        BlockFirepit => cfg.LightTorchFromFirepitMilliseconds,
+        BlockCharcoalPit => cfg.LightTorchFromCharcoalPitMilliseconds,
+        BlockPitkiln => cfg.LightTorchFromPitKilnMilliseconds,
+        BlockClayOven => cfg.LightTorchFromClayOvenMilliseconds,
+        BlockCoalPile => cfg.LightTorchFromCoalPileMilliseconds,
+        BlockForge => cfg.LightTorchFromForgeMilliseconds,
+        BlockBoiler => cfg.LightTorchFromBoilerMilliseconds,
+        BlockGasifier => cfg.LightTorchFromGasifierMilliseconds,
+        BlockTorch => cfg.LightTorchFromTorchMilliseconds,
+        _ => 0f
+    };
+
+    private static void FirestarterStepPrefix(ref float secondsUsed, EntityAgent byEntity, BlockSelection blockSel)
+    {
+        try
+        {
+            if (byEntity == null || blockSel?.Position == null) return;
+            Block? target = byEntity.World?.BlockAccessor?.GetBlock(blockSel.Position);
+            if (target == null) return;
+            float factor = FirestarterFactor(ConfigFor(byEntity).Ignition, target);
+            if (Math.Abs(factor - 1f) > 0.0001f)
+                secondsUsed *= factor;
+        }
+        catch
+        {
+            // Keep vanilla timing on unexpected state.
+        }
+    }
+
+    private static void TorchBehaviorStepPrefix(ref float secondsUsed, EntityAgent byEntity)
+    {
+        try
+        {
+            if (byEntity == null) return;
+            float factor = TorchActionFactor(ConfigFor(byEntity).Ignition);
+            if (Math.Abs(factor - 1f) > 0.0001f)
+                secondsUsed *= factor;
+        }
+        catch
+        {
+            // Keep vanilla timing on unexpected state.
+        }
+    }
+
+    private static void TorchBehaviorStopPrefix(ref float secondsUsed, EntityAgent byEntity)
+    {
+        TorchBehaviorStepPrefix(ref secondsUsed, byEntity);
+    }
+
+    private static void HeldExtinctTorchStepPrefix(ref float secondsUsed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel)
+    {
+        try
+        {
+            if (byEntity == null || blockSel?.Position == null) return;
+            if (slot?.Itemstack?.Collectible is not BlockTorch torch || !torch.IsExtinct) return;
+            Block? target = byEntity.World?.BlockAccessor?.GetBlock(blockSel.Position);
+            if (target == null) return;
+            float factor = LightTorchFactor(ConfigFor(byEntity).Ignition, target);
+            if (Math.Abs(factor - 1f) > 0.0001f)
+                secondsUsed *= factor;
+        }
+        catch
+        {
+            // Keep vanilla timing on unexpected state.
+        }
+    }
+
+    private static bool FirestarterStopPrefix(ItemFirestarter __instance, float secondsUsed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel)
+    {
+        try
+        {
+            if (byEntity == null) return true;
+            string? igniteAnimation = _igniteAnimationField?.GetValue(__instance) as string;
+            if (igniteAnimation != null)
+                byEntity.AnimManager?.StopAnimation(igniteAnimation);
+
+            IWorldAccessor world = byEntity.World;
+            if (world is not IServerWorldAccessor)
+                return false;
+            if (blockSel?.Position == null)
+                return false;
+
+            long attemptKey = byEntity.Controls?.UsingBeginMS ?? 0;
+            if (attemptKey != 0)
+            {
+                if (LastFirestarterAttemptMs.TryGetValue(byEntity.EntityId, out long last) && last == attemptKey)
+                    return false;
+                LastFirestarterAttemptMs[byEntity.EntityId] = attemptKey;
+            }
+
+            IgnitionConfig cfg = HandworkModSystem.ServerConfig.Ignition;
+            float chance = Math.Clamp(cfg.FirestarterRollChance, 0.1f, 1.0f);
+            if (chance < 0.999f && world.Rand.NextDouble() > chance)
+                return false;
+
+            Block target = world.BlockAccessor.GetBlock(blockSel.Position);
+            if (target == null)
+                return false;
+            float factor = FirestarterFactor(cfg, target);
+            float scaledSeconds = secondsUsed * factor;
+
+            IIgnitable? ignitable = target.GetInterface<IIgnitable>(world, blockSel.Position);
+            if ((ignitable?.OnTryIgniteBlock(byEntity, blockSel.Position, scaledSeconds) ?? EnumIgniteState.NotIgnitable) != EnumIgniteState.IgniteNow)
+            {
+                UnregisterFirestarterSound();
+                return false;
+            }
+
+            IPlayer? plr = (byEntity as EntityPlayer)?.Player;
+            if (world.Claims.TryAccess(plr, blockSel.Position, EnumBlockAccessFlags.Use))
+            {
+                __instance.DamageItem(world, byEntity, slot, 1, true);
+                EnumHandling handling = EnumHandling.PassThrough;
+                ignitable?.OnTryIgniteBlockOver(byEntity, blockSel.Position, scaledSeconds, ref handling);
+            }
+            return false;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private static void UnregisterFirestarterSound()
+    {
+        try
+        {
+            var sapi = HandworkModSystem.ServerApi;
+            if (sapi?.Event != null)
+                sapi.Event.UnregisterCallback(ObjectCacheUtil.TryGet<long>(sapi, "firestartersound"));
+        }
+        catch
+        {
+            // Best-effort cleanup only.
+        }
+    }
 }

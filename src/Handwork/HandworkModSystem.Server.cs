@@ -90,7 +90,8 @@ public partial class HandworkModSystem
                 "chiseling" => TextCommandResult.Success($"Chiseling: interval={ServerConfig.Chiseling.IntervalMilliseconds:0.###}ms"),
                 "hoe" => TextCommandResult.Success($"Hoe: interval={ServerConfig.Hoe.IntervalMilliseconds:0.###}ms"),
                 "scythe" => TextCommandResult.Success($"Scythe: interval={ServerConfig.Scythe.IntervalMilliseconds:0.###}ms stopOnRelease={ServerConfig.Scythe.StopOnRelease}"),
-                _ => TextCommandResult.Error("Unknown system. Use knapping, clayforming, smithing, panning, chiseling, hoe or scythe.")
+                "ignition" => TextCommandResult.Success(DescribeIgnitionConfig(ServerConfig)),
+                _ => TextCommandResult.Error("Unknown system. Use knapping, clayforming, smithing, panning, chiseling, hoe, scythe or ignition.")
             };
         }
 
@@ -139,6 +140,8 @@ public partial class HandworkModSystem
                 value = c;
             }
             systemName = GetSystem(systemName.ToLowerInvariant());
+            if (systemName == "ignition")
+                return SetIgnitionConfigValue(key, value);
             key = NormalizeKey(key);
             if (systemName == null || key == null || string.IsNullOrEmpty(value))
                 return TextCommandResult.Error("Usage: /handwork config set <knapping|clayforming|smithing> <manual|autointerval|interval|auto> <value>  or  /handwork config set <panning|chiseling|hoe|scythe> interval <value>  or  /handwork config set scythe stoponrelease <true|false>");
@@ -235,6 +238,7 @@ public partial class HandworkModSystem
         "chiseling" or "chisel" => "chiseling",
         "hoe" or "till" or "tilling" => "hoe",
         "scythe" or "mow" or "mowing" => "scythe",
+        "ignition" or "ignite" => "ignition",
         _ => null
     };
 
@@ -255,7 +259,68 @@ public partial class HandworkModSystem
         $"Panning: interval={cfg.Panning.IntervalMilliseconds:0.###}ms\n" +
         $"Chiseling: interval={cfg.Chiseling.IntervalMilliseconds:0.###}ms\n" +
         $"Hoe: interval={cfg.Hoe.IntervalMilliseconds:0.###}ms\n" +
-        $"Scythe: interval={cfg.Scythe.IntervalMilliseconds:0.###}ms stopOnRelease={cfg.Scythe.StopOnRelease}";
+        $"Scythe: interval={cfg.Scythe.IntervalMilliseconds:0.###}ms stopOnRelease={cfg.Scythe.StopOnRelease}\n" +
+        $"Ignition: timeScale={cfg.Ignition.TimeScale:0.###} rollChance={cfg.Ignition.FirestarterRollChance:0.###} torchAction={cfg.Ignition.TorchActionMilliseconds:0.###}ms";
+
+    private static readonly Dictionary<string, Action<IgnitionConfig, float>> IgnitionSetters = new()
+    {
+        ["timescale"] = (c, v) => c.TimeScale = v,
+        ["scale"] = (c, v) => c.TimeScale = v,
+        ["firestarterrollchance"] = (c, v) => c.FirestarterRollChance = v,
+        ["rollchance"] = (c, v) => c.FirestarterRollChance = v,
+        ["chance"] = (c, v) => c.FirestarterRollChance = v,
+        ["torchaction"] = (c, v) => c.TorchActionMilliseconds = v,
+        ["firestarterfirepit"] = (c, v) => c.FirestarterFirepitMilliseconds = v,
+        ["firestartercharcoalpit"] = (c, v) => c.FirestarterCharcoalPitMilliseconds = v,
+        ["firestarterpitkiln"] = (c, v) => c.FirestarterPitKilnMilliseconds = v,
+        ["firestarterclayoven"] = (c, v) => c.FirestarterClayOvenMilliseconds = v,
+        ["firestarterbloomery"] = (c, v) => c.FirestarterBloomeryMilliseconds = v,
+        ["firestarterverticalboiler"] = (c, v) => c.FirestarterVerticalBoilerMilliseconds = v,
+        ["firestartercoalpile"] = (c, v) => c.FirestarterCoalPileMilliseconds = v,
+        ["firestartergroundstorage"] = (c, v) => c.FirestarterGroundStorageMilliseconds = v,
+        ["firestarterforge"] = (c, v) => c.FirestarterForgeMilliseconds = v,
+        ["firestarterbomb"] = (c, v) => c.FirestarterBombMilliseconds = v,
+        ["firestartergasifier"] = (c, v) => c.FirestarterGasifierMilliseconds = v,
+        ["firestarterextincttorch"] = (c, v) => c.FirestarterExtinctTorchMilliseconds = v,
+        ["lighttorchfromfirepit"] = (c, v) => c.LightTorchFromFirepitMilliseconds = v,
+        ["lighttorchfromcharcoalpit"] = (c, v) => c.LightTorchFromCharcoalPitMilliseconds = v,
+        ["lighttorchfrompitkiln"] = (c, v) => c.LightTorchFromPitKilnMilliseconds = v,
+        ["lighttorchfromclayoven"] = (c, v) => c.LightTorchFromClayOvenMilliseconds = v,
+        ["lighttorchfromcoalpile"] = (c, v) => c.LightTorchFromCoalPileMilliseconds = v,
+        ["lighttorchfromforge"] = (c, v) => c.LightTorchFromForgeMilliseconds = v,
+        ["lighttorchfromboiler"] = (c, v) => c.LightTorchFromBoilerMilliseconds = v,
+        ["lighttorchfromgasifier"] = (c, v) => c.LightTorchFromGasifierMilliseconds = v,
+        ["lighttorchfromtorch"] = (c, v) => c.LightTorchFromTorchMilliseconds = v,
+    };
+
+    private static string NormalizeIgnitionKey(string key)
+    {
+        string s = key.ToLowerInvariant().Replace("_", "").Replace("-", "").Replace(".", "");
+        if (s.EndsWith("milliseconds")) s = s[..^12];
+        else if (s.EndsWith("ms")) s = s[..^2];
+        return s;
+    }
+
+    private TextCommandResult SetIgnitionConfigValue(string key, string value)
+    {
+        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(value))
+            return TextCommandResult.Error("Usage: /handwork config set ignition <key> <value> (e.g. timescale 0.5, rollchance 1.0, torchaction 2000, firestarterfirepit 1500).");
+        if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed) || float.IsNaN(parsed) || float.IsInfinity(parsed))
+            return TextCommandResult.Error("Ignition values must be numbers (e.g. 0.5 for TimeScale or 2500 for a time in ms).");
+        if (!IgnitionSetters.TryGetValue(NormalizeIgnitionKey(key), out var setter))
+            return TextCommandResult.Error("Unknown ignition key. Use timescale, rollchance, torchaction, or a field name such as firestarterfirepit or lighttorchfromfirepit (times are in ms).");
+        ApplyServerConfigMutation(cfg => setter(cfg.Ignition, parsed));
+        return TextCommandResult.Success("Config updated.\n" + DescribeConfig(ServerConfig));
+    }
+
+    private static string DescribeIgnitionConfig(HandworkConfig cfg)
+    {
+        var ig = cfg.Ignition;
+        return "Ignition:\n" +
+            $"  TimeScale={ig.TimeScale:0.###} FirestarterRollChance={ig.FirestarterRollChance:0.###} TorchAction={ig.TorchActionMilliseconds:0.###}ms\n" +
+            $"  FirestarterMs: firepit={ig.FirestarterFirepitMilliseconds:0.###} charcoalPit={ig.FirestarterCharcoalPitMilliseconds:0.###} pitKiln={ig.FirestarterPitKilnMilliseconds:0.###} clayOven={ig.FirestarterClayOvenMilliseconds:0.###} bloomery={ig.FirestarterBloomeryMilliseconds:0.###} verticalBoiler={ig.FirestarterVerticalBoilerMilliseconds:0.###} coalPile={ig.FirestarterCoalPileMilliseconds:0.###} groundStorage={ig.FirestarterGroundStorageMilliseconds:0.###} forge={ig.FirestarterForgeMilliseconds:0.###} bomb={ig.FirestarterBombMilliseconds:0.###} gasifier={ig.FirestarterGasifierMilliseconds:0.###} extinctTorch={ig.FirestarterExtinctTorchMilliseconds:0.###}\n" +
+            $"  LightTorchFromMs: firepit={ig.LightTorchFromFirepitMilliseconds:0.###} charcoalPit={ig.LightTorchFromCharcoalPitMilliseconds:0.###} pitKiln={ig.LightTorchFromPitKilnMilliseconds:0.###} clayOven={ig.LightTorchFromClayOvenMilliseconds:0.###} coalPile={ig.LightTorchFromCoalPileMilliseconds:0.###} forge={ig.LightTorchFromForgeMilliseconds:0.###} boiler={ig.LightTorchFromBoilerMilliseconds:0.###} gasifier={ig.LightTorchFromGasifierMilliseconds:0.###} torch={ig.LightTorchFromTorchMilliseconds:0.###}";
+    }
 
     private void ApplyServerConfigMutation(Action<HandworkConfig> mutate)
     {
