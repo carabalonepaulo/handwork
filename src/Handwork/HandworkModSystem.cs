@@ -140,7 +140,7 @@ public partial class HandworkModSystem : ModSystem
             if (ConfigMatchesClientRuntime()) return;
             try
             {
-                _clientChannel.SendPacket(new ConfigChangeRequestPacket
+                var changeRequest = new ConfigChangeRequestPacket
                 {
                     KnappingManualMs = Config.Knapping.ManualIntervalMilliseconds,
                     KnappingAutoMs = Config.Knapping.AutoIntervalMilliseconds,
@@ -156,7 +156,9 @@ public partial class HandworkModSystem : ModSystem
                     HoeMs = Config.Hoe.IntervalMilliseconds,
                     ScytheMs = Config.Scythe.IntervalMilliseconds,
                     ScytheStopOnRelease = Config.Scythe.StopOnRelease
-                });
+                };
+                WriteIgnition(changeRequest, Config.Ignition);
+                _clientChannel.SendPacket(changeRequest);
             }
             catch (Exception e)
             {
@@ -179,7 +181,8 @@ public partial class HandworkModSystem : ModSystem
         Config.Chiseling.IntervalMilliseconds == ClientConfig.Chiseling.IntervalMilliseconds &&
         Config.Hoe.IntervalMilliseconds == ClientConfig.Hoe.IntervalMilliseconds &&
         Config.Scythe.IntervalMilliseconds == ClientConfig.Scythe.IntervalMilliseconds &&
-        Config.Scythe.StopOnRelease == ClientConfig.Scythe.StopOnRelease;
+        Config.Scythe.StopOnRelease == ClientConfig.Scythe.StopOnRelease &&
+        IgnitionEquals(Config.Ignition, ClientConfig.Ignition);
 
     private void OnConfigChangeRequestPacket(IServerPlayer player, ConfigChangeRequestPacket packet)
     {
@@ -224,6 +227,8 @@ public partial class HandworkModSystem : ModSystem
                 StopOnRelease = packet.ScytheStopOnRelease
             }
         };
+        incoming.Ignition = new IgnitionConfig();
+        ReadIgnition(packet, incoming.Ignition);
         incoming.Normalize();
         if (incoming.Knapping.ManualIntervalMilliseconds == ServerConfig.Knapping.ManualIntervalMilliseconds &&
             incoming.Knapping.AutoIntervalMilliseconds == ServerConfig.Knapping.AutoIntervalMilliseconds &&
@@ -238,7 +243,8 @@ public partial class HandworkModSystem : ModSystem
             incoming.Chiseling.IntervalMilliseconds == ServerConfig.Chiseling.IntervalMilliseconds &&
             incoming.Hoe.IntervalMilliseconds == ServerConfig.Hoe.IntervalMilliseconds &&
             incoming.Scythe.IntervalMilliseconds == ServerConfig.Scythe.IntervalMilliseconds &&
-            incoming.Scythe.StopOnRelease == ServerConfig.Scythe.StopOnRelease)
+            incoming.Scythe.StopOnRelease == ServerConfig.Scythe.StopOnRelease &&
+            IgnitionEquals(incoming.Ignition, ServerConfig.Ignition))
             return;
 
         ApplyServerConfigMutation(cfg => cfg.CopyFrom(incoming));
@@ -249,24 +255,29 @@ public partial class HandworkModSystem : ModSystem
         // The change event already broadcast the new values.
     }
 
-    internal ConfigSnapshotPacket BuildSnapshot() => new()
+    internal ConfigSnapshotPacket BuildSnapshot()
     {
-        Revision = _configRevision,
-        KnappingManualMs = ServerConfig.Knapping.ManualIntervalMilliseconds,
-        KnappingAutoMs = ServerConfig.Knapping.AutoIntervalMilliseconds,
-        KnappingAuto = ServerConfig.Knapping.AutoEnabled,
-        ClayFormingManualMs = ServerConfig.ClayForming.ManualIntervalMilliseconds,
-        ClayFormingAutoMs = ServerConfig.ClayForming.AutoIntervalMilliseconds,
-        ClayFormingAuto = ServerConfig.ClayForming.AutoEnabled,
-        SmithingManualMs = ServerConfig.Smithing.ManualIntervalMilliseconds,
-        SmithingAutoMs = ServerConfig.Smithing.AutoIntervalMilliseconds,
-        SmithingAuto = ServerConfig.Smithing.AutoEnabled,
-        PanningMs = ServerConfig.Panning.IntervalMilliseconds,
-        ChiselingMs = ServerConfig.Chiseling.IntervalMilliseconds,
-        HoeMs = ServerConfig.Hoe.IntervalMilliseconds,
-        ScytheMs = ServerConfig.Scythe.IntervalMilliseconds,
-        ScytheStopOnRelease = ServerConfig.Scythe.StopOnRelease
-    };
+        var snapshot = new ConfigSnapshotPacket
+        {
+            Revision = _configRevision,
+            KnappingManualMs = ServerConfig.Knapping.ManualIntervalMilliseconds,
+            KnappingAutoMs = ServerConfig.Knapping.AutoIntervalMilliseconds,
+            KnappingAuto = ServerConfig.Knapping.AutoEnabled,
+            ClayFormingManualMs = ServerConfig.ClayForming.ManualIntervalMilliseconds,
+            ClayFormingAutoMs = ServerConfig.ClayForming.AutoIntervalMilliseconds,
+            ClayFormingAuto = ServerConfig.ClayForming.AutoEnabled,
+            SmithingManualMs = ServerConfig.Smithing.ManualIntervalMilliseconds,
+            SmithingAutoMs = ServerConfig.Smithing.AutoIntervalMilliseconds,
+            SmithingAuto = ServerConfig.Smithing.AutoEnabled,
+            PanningMs = ServerConfig.Panning.IntervalMilliseconds,
+            ChiselingMs = ServerConfig.Chiseling.IntervalMilliseconds,
+            HoeMs = ServerConfig.Hoe.IntervalMilliseconds,
+            ScytheMs = ServerConfig.Scythe.IntervalMilliseconds,
+            ScytheStopOnRelease = ServerConfig.Scythe.StopOnRelease
+        };
+        WriteIgnition(snapshot, ServerConfig.Ignition);
+        return snapshot;
+    }
 
     private void BumpAndBroadcast()
     {
@@ -327,6 +338,8 @@ public partial class HandworkModSystem : ModSystem
                 StopOnRelease = packet.ScytheStopOnRelease
             }
         };
+        ClientConfig.Ignition = new IgnitionConfig();
+        ReadIgnition(packet, ClientConfig.Ignition);
         ClientConfig.Normalize();
 
         _clientConfigSynced = true;
@@ -344,6 +357,144 @@ public partial class HandworkModSystem : ModSystem
 
     private long _clientConfigRevision;
 
+    private static void WriteIgnition(ConfigSnapshotPacket p, IgnitionConfig ig)
+    {
+        p.IgnitionTimeScaleMs = ig.TimeScale;
+        p.IgnitionFirestarterRollChanceMs = ig.FirestarterRollChance;
+        p.IgnitionTorchActionMillisecondsMs = ig.TorchActionMilliseconds;
+        p.IgnitionFirestarterFirepitMillisecondsMs = ig.FirestarterFirepitMilliseconds;
+        p.IgnitionFirestarterCharcoalPitMillisecondsMs = ig.FirestarterCharcoalPitMilliseconds;
+        p.IgnitionFirestarterPitKilnMillisecondsMs = ig.FirestarterPitKilnMilliseconds;
+        p.IgnitionFirestarterClayOvenMillisecondsMs = ig.FirestarterClayOvenMilliseconds;
+        p.IgnitionFirestarterBloomeryMillisecondsMs = ig.FirestarterBloomeryMilliseconds;
+        p.IgnitionFirestarterVerticalBoilerMillisecondsMs = ig.FirestarterVerticalBoilerMilliseconds;
+        p.IgnitionFirestarterCoalPileMillisecondsMs = ig.FirestarterCoalPileMilliseconds;
+        p.IgnitionFirestarterGroundStorageMillisecondsMs = ig.FirestarterGroundStorageMilliseconds;
+        p.IgnitionFirestarterForgeMillisecondsMs = ig.FirestarterForgeMilliseconds;
+        p.IgnitionFirestarterBombMillisecondsMs = ig.FirestarterBombMilliseconds;
+        p.IgnitionFirestarterGasifierMillisecondsMs = ig.FirestarterGasifierMilliseconds;
+        p.IgnitionFirestarterExtinctTorchMillisecondsMs = ig.FirestarterExtinctTorchMilliseconds;
+        p.IgnitionLightTorchFromFirepitMillisecondsMs = ig.LightTorchFromFirepitMilliseconds;
+        p.IgnitionLightTorchFromCharcoalPitMillisecondsMs = ig.LightTorchFromCharcoalPitMilliseconds;
+        p.IgnitionLightTorchFromPitKilnMillisecondsMs = ig.LightTorchFromPitKilnMilliseconds;
+        p.IgnitionLightTorchFromClayOvenMillisecondsMs = ig.LightTorchFromClayOvenMilliseconds;
+        p.IgnitionLightTorchFromCoalPileMillisecondsMs = ig.LightTorchFromCoalPileMilliseconds;
+        p.IgnitionLightTorchFromForgeMillisecondsMs = ig.LightTorchFromForgeMilliseconds;
+        p.IgnitionLightTorchFromBoilerMillisecondsMs = ig.LightTorchFromBoilerMilliseconds;
+        p.IgnitionLightTorchFromGasifierMillisecondsMs = ig.LightTorchFromGasifierMilliseconds;
+        p.IgnitionLightTorchFromTorchMillisecondsMs = ig.LightTorchFromTorchMilliseconds;
+    }
+
+    private static void ReadIgnition(ConfigSnapshotPacket p, IgnitionConfig ig)
+    {
+        ig.TimeScale = p.IgnitionTimeScaleMs;
+        ig.FirestarterRollChance = p.IgnitionFirestarterRollChanceMs;
+        ig.TorchActionMilliseconds = p.IgnitionTorchActionMillisecondsMs;
+        ig.FirestarterFirepitMilliseconds = p.IgnitionFirestarterFirepitMillisecondsMs;
+        ig.FirestarterCharcoalPitMilliseconds = p.IgnitionFirestarterCharcoalPitMillisecondsMs;
+        ig.FirestarterPitKilnMilliseconds = p.IgnitionFirestarterPitKilnMillisecondsMs;
+        ig.FirestarterClayOvenMilliseconds = p.IgnitionFirestarterClayOvenMillisecondsMs;
+        ig.FirestarterBloomeryMilliseconds = p.IgnitionFirestarterBloomeryMillisecondsMs;
+        ig.FirestarterVerticalBoilerMilliseconds = p.IgnitionFirestarterVerticalBoilerMillisecondsMs;
+        ig.FirestarterCoalPileMilliseconds = p.IgnitionFirestarterCoalPileMillisecondsMs;
+        ig.FirestarterGroundStorageMilliseconds = p.IgnitionFirestarterGroundStorageMillisecondsMs;
+        ig.FirestarterForgeMilliseconds = p.IgnitionFirestarterForgeMillisecondsMs;
+        ig.FirestarterBombMilliseconds = p.IgnitionFirestarterBombMillisecondsMs;
+        ig.FirestarterGasifierMilliseconds = p.IgnitionFirestarterGasifierMillisecondsMs;
+        ig.FirestarterExtinctTorchMilliseconds = p.IgnitionFirestarterExtinctTorchMillisecondsMs;
+        ig.LightTorchFromFirepitMilliseconds = p.IgnitionLightTorchFromFirepitMillisecondsMs;
+        ig.LightTorchFromCharcoalPitMilliseconds = p.IgnitionLightTorchFromCharcoalPitMillisecondsMs;
+        ig.LightTorchFromPitKilnMilliseconds = p.IgnitionLightTorchFromPitKilnMillisecondsMs;
+        ig.LightTorchFromClayOvenMilliseconds = p.IgnitionLightTorchFromClayOvenMillisecondsMs;
+        ig.LightTorchFromCoalPileMilliseconds = p.IgnitionLightTorchFromCoalPileMillisecondsMs;
+        ig.LightTorchFromForgeMilliseconds = p.IgnitionLightTorchFromForgeMillisecondsMs;
+        ig.LightTorchFromBoilerMilliseconds = p.IgnitionLightTorchFromBoilerMillisecondsMs;
+        ig.LightTorchFromGasifierMilliseconds = p.IgnitionLightTorchFromGasifierMillisecondsMs;
+        ig.LightTorchFromTorchMilliseconds = p.IgnitionLightTorchFromTorchMillisecondsMs;
+    }
+
+    private static void WriteIgnition(ConfigChangeRequestPacket p, IgnitionConfig ig)
+    {
+        p.IgnitionTimeScaleMs = ig.TimeScale;
+        p.IgnitionFirestarterRollChanceMs = ig.FirestarterRollChance;
+        p.IgnitionTorchActionMillisecondsMs = ig.TorchActionMilliseconds;
+        p.IgnitionFirestarterFirepitMillisecondsMs = ig.FirestarterFirepitMilliseconds;
+        p.IgnitionFirestarterCharcoalPitMillisecondsMs = ig.FirestarterCharcoalPitMilliseconds;
+        p.IgnitionFirestarterPitKilnMillisecondsMs = ig.FirestarterPitKilnMilliseconds;
+        p.IgnitionFirestarterClayOvenMillisecondsMs = ig.FirestarterClayOvenMilliseconds;
+        p.IgnitionFirestarterBloomeryMillisecondsMs = ig.FirestarterBloomeryMilliseconds;
+        p.IgnitionFirestarterVerticalBoilerMillisecondsMs = ig.FirestarterVerticalBoilerMilliseconds;
+        p.IgnitionFirestarterCoalPileMillisecondsMs = ig.FirestarterCoalPileMilliseconds;
+        p.IgnitionFirestarterGroundStorageMillisecondsMs = ig.FirestarterGroundStorageMilliseconds;
+        p.IgnitionFirestarterForgeMillisecondsMs = ig.FirestarterForgeMilliseconds;
+        p.IgnitionFirestarterBombMillisecondsMs = ig.FirestarterBombMilliseconds;
+        p.IgnitionFirestarterGasifierMillisecondsMs = ig.FirestarterGasifierMilliseconds;
+        p.IgnitionFirestarterExtinctTorchMillisecondsMs = ig.FirestarterExtinctTorchMilliseconds;
+        p.IgnitionLightTorchFromFirepitMillisecondsMs = ig.LightTorchFromFirepitMilliseconds;
+        p.IgnitionLightTorchFromCharcoalPitMillisecondsMs = ig.LightTorchFromCharcoalPitMilliseconds;
+        p.IgnitionLightTorchFromPitKilnMillisecondsMs = ig.LightTorchFromPitKilnMilliseconds;
+        p.IgnitionLightTorchFromClayOvenMillisecondsMs = ig.LightTorchFromClayOvenMilliseconds;
+        p.IgnitionLightTorchFromCoalPileMillisecondsMs = ig.LightTorchFromCoalPileMilliseconds;
+        p.IgnitionLightTorchFromForgeMillisecondsMs = ig.LightTorchFromForgeMilliseconds;
+        p.IgnitionLightTorchFromBoilerMillisecondsMs = ig.LightTorchFromBoilerMilliseconds;
+        p.IgnitionLightTorchFromGasifierMillisecondsMs = ig.LightTorchFromGasifierMilliseconds;
+        p.IgnitionLightTorchFromTorchMillisecondsMs = ig.LightTorchFromTorchMilliseconds;
+    }
+
+    private static void ReadIgnition(ConfigChangeRequestPacket p, IgnitionConfig ig)
+    {
+        ig.TimeScale = p.IgnitionTimeScaleMs;
+        ig.FirestarterRollChance = p.IgnitionFirestarterRollChanceMs;
+        ig.TorchActionMilliseconds = p.IgnitionTorchActionMillisecondsMs;
+        ig.FirestarterFirepitMilliseconds = p.IgnitionFirestarterFirepitMillisecondsMs;
+        ig.FirestarterCharcoalPitMilliseconds = p.IgnitionFirestarterCharcoalPitMillisecondsMs;
+        ig.FirestarterPitKilnMilliseconds = p.IgnitionFirestarterPitKilnMillisecondsMs;
+        ig.FirestarterClayOvenMilliseconds = p.IgnitionFirestarterClayOvenMillisecondsMs;
+        ig.FirestarterBloomeryMilliseconds = p.IgnitionFirestarterBloomeryMillisecondsMs;
+        ig.FirestarterVerticalBoilerMilliseconds = p.IgnitionFirestarterVerticalBoilerMillisecondsMs;
+        ig.FirestarterCoalPileMilliseconds = p.IgnitionFirestarterCoalPileMillisecondsMs;
+        ig.FirestarterGroundStorageMilliseconds = p.IgnitionFirestarterGroundStorageMillisecondsMs;
+        ig.FirestarterForgeMilliseconds = p.IgnitionFirestarterForgeMillisecondsMs;
+        ig.FirestarterBombMilliseconds = p.IgnitionFirestarterBombMillisecondsMs;
+        ig.FirestarterGasifierMilliseconds = p.IgnitionFirestarterGasifierMillisecondsMs;
+        ig.FirestarterExtinctTorchMilliseconds = p.IgnitionFirestarterExtinctTorchMillisecondsMs;
+        ig.LightTorchFromFirepitMilliseconds = p.IgnitionLightTorchFromFirepitMillisecondsMs;
+        ig.LightTorchFromCharcoalPitMilliseconds = p.IgnitionLightTorchFromCharcoalPitMillisecondsMs;
+        ig.LightTorchFromPitKilnMilliseconds = p.IgnitionLightTorchFromPitKilnMillisecondsMs;
+        ig.LightTorchFromClayOvenMilliseconds = p.IgnitionLightTorchFromClayOvenMillisecondsMs;
+        ig.LightTorchFromCoalPileMilliseconds = p.IgnitionLightTorchFromCoalPileMillisecondsMs;
+        ig.LightTorchFromForgeMilliseconds = p.IgnitionLightTorchFromForgeMillisecondsMs;
+        ig.LightTorchFromBoilerMilliseconds = p.IgnitionLightTorchFromBoilerMillisecondsMs;
+        ig.LightTorchFromGasifierMilliseconds = p.IgnitionLightTorchFromGasifierMillisecondsMs;
+        ig.LightTorchFromTorchMilliseconds = p.IgnitionLightTorchFromTorchMillisecondsMs;
+    }
+
+    private static bool IgnitionEquals(IgnitionConfig a, IgnitionConfig b) =>
+        a.TimeScale == b.TimeScale &&
+        a.FirestarterRollChance == b.FirestarterRollChance &&
+        a.TorchActionMilliseconds == b.TorchActionMilliseconds &&
+        a.FirestarterFirepitMilliseconds == b.FirestarterFirepitMilliseconds &&
+        a.FirestarterCharcoalPitMilliseconds == b.FirestarterCharcoalPitMilliseconds &&
+        a.FirestarterPitKilnMilliseconds == b.FirestarterPitKilnMilliseconds &&
+        a.FirestarterClayOvenMilliseconds == b.FirestarterClayOvenMilliseconds &&
+        a.FirestarterBloomeryMilliseconds == b.FirestarterBloomeryMilliseconds &&
+        a.FirestarterVerticalBoilerMilliseconds == b.FirestarterVerticalBoilerMilliseconds &&
+        a.FirestarterCoalPileMilliseconds == b.FirestarterCoalPileMilliseconds &&
+        a.FirestarterGroundStorageMilliseconds == b.FirestarterGroundStorageMilliseconds &&
+        a.FirestarterForgeMilliseconds == b.FirestarterForgeMilliseconds &&
+        a.FirestarterBombMilliseconds == b.FirestarterBombMilliseconds &&
+        a.FirestarterGasifierMilliseconds == b.FirestarterGasifierMilliseconds &&
+        a.FirestarterExtinctTorchMilliseconds == b.FirestarterExtinctTorchMilliseconds &&
+        a.LightTorchFromFirepitMilliseconds == b.LightTorchFromFirepitMilliseconds &&
+        a.LightTorchFromCharcoalPitMilliseconds == b.LightTorchFromCharcoalPitMilliseconds &&
+        a.LightTorchFromPitKilnMilliseconds == b.LightTorchFromPitKilnMilliseconds &&
+        a.LightTorchFromClayOvenMilliseconds == b.LightTorchFromClayOvenMilliseconds &&
+        a.LightTorchFromCoalPileMilliseconds == b.LightTorchFromCoalPileMilliseconds &&
+        a.LightTorchFromForgeMilliseconds == b.LightTorchFromForgeMilliseconds &&
+        a.LightTorchFromBoilerMilliseconds == b.LightTorchFromBoilerMilliseconds &&
+        a.LightTorchFromGasifierMilliseconds == b.LightTorchFromGasifierMilliseconds &&
+        a.LightTorchFromTorchMilliseconds == b.LightTorchFromTorchMilliseconds;
+
     public override void Dispose()
     {
         DisposeServer();
@@ -351,6 +502,7 @@ public partial class HandworkModSystem : ModSystem
         PanningPacing.Reset();
         HoePacing.Reset();
         ScythePacing.Reset();
+        IgnitionPacing.Reset();
         if (Api?.Side == EnumAppSide.Server)
         {
             ServerApi = null;

@@ -219,6 +219,30 @@ internal sealed class ConfigBackend
             SetSettingValue(cfg, "HoeIntervalMilliseconds", config.Hoe.IntervalMilliseconds);
             SetSettingValue(cfg, "ScytheIntervalMilliseconds", config.Scythe.IntervalMilliseconds);
             SetSettingValue(cfg, "ScytheStopOnRelease", config.Scythe.StopOnRelease);
+            SetSettingValue(cfg, "IgnitionTimeScale", config.Ignition.TimeScale);
+            SetSettingValue(cfg, "IgnitionFirestarterRollChance", config.Ignition.FirestarterRollChance);
+            SetSettingValue(cfg, "IgnitionTorchActionMilliseconds", config.Ignition.TorchActionMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterFirepitMilliseconds", config.Ignition.FirestarterFirepitMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterCharcoalPitMilliseconds", config.Ignition.FirestarterCharcoalPitMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterPitKilnMilliseconds", config.Ignition.FirestarterPitKilnMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterClayOvenMilliseconds", config.Ignition.FirestarterClayOvenMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterBloomeryMilliseconds", config.Ignition.FirestarterBloomeryMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterVerticalBoilerMilliseconds", config.Ignition.FirestarterVerticalBoilerMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterCoalPileMilliseconds", config.Ignition.FirestarterCoalPileMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterGroundStorageMilliseconds", config.Ignition.FirestarterGroundStorageMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterForgeMilliseconds", config.Ignition.FirestarterForgeMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterBombMilliseconds", config.Ignition.FirestarterBombMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterGasifierMilliseconds", config.Ignition.FirestarterGasifierMilliseconds);
+            SetSettingValue(cfg, "IgnitionFirestarterExtinctTorchMilliseconds", config.Ignition.FirestarterExtinctTorchMilliseconds);
+            SetSettingValue(cfg, "IgnitionLightTorchFromFirepitMilliseconds", config.Ignition.LightTorchFromFirepitMilliseconds);
+            SetSettingValue(cfg, "IgnitionLightTorchFromCharcoalPitMilliseconds", config.Ignition.LightTorchFromCharcoalPitMilliseconds);
+            SetSettingValue(cfg, "IgnitionLightTorchFromPitKilnMilliseconds", config.Ignition.LightTorchFromPitKilnMilliseconds);
+            SetSettingValue(cfg, "IgnitionLightTorchFromClayOvenMilliseconds", config.Ignition.LightTorchFromClayOvenMilliseconds);
+            SetSettingValue(cfg, "IgnitionLightTorchFromCoalPileMilliseconds", config.Ignition.LightTorchFromCoalPileMilliseconds);
+            SetSettingValue(cfg, "IgnitionLightTorchFromForgeMilliseconds", config.Ignition.LightTorchFromForgeMilliseconds);
+            SetSettingValue(cfg, "IgnitionLightTorchFromBoilerMilliseconds", config.Ignition.LightTorchFromBoilerMilliseconds);
+            SetSettingValue(cfg, "IgnitionLightTorchFromGasifierMilliseconds", config.Ignition.LightTorchFromGasifierMilliseconds);
+            SetSettingValue(cfg, "IgnitionLightTorchFromTorchMilliseconds", config.Ignition.LightTorchFromTorchMilliseconds);
             return;
         }
 
@@ -236,6 +260,30 @@ internal sealed class ConfigBackend
         SetSettingValue(cfg, "Hoe/IntervalMilliseconds", config.Hoe.IntervalMilliseconds);
         SetSettingValue(cfg, "Scythe/IntervalMilliseconds", config.Scythe.IntervalMilliseconds);
         SetSettingValue(cfg, "Scythe/StopOnRelease", config.Scythe.StopOnRelease);
+        SetSettingValue(cfg, "Ignition/TimeScale", config.Ignition.TimeScale);
+        SetSettingValue(cfg, "Ignition/FirestarterRollChance", config.Ignition.FirestarterRollChance);
+        SetSettingValue(cfg, "Ignition/TorchActionMilliseconds", config.Ignition.TorchActionMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterFirepitMilliseconds", config.Ignition.FirestarterFirepitMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterCharcoalPitMilliseconds", config.Ignition.FirestarterCharcoalPitMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterPitKilnMilliseconds", config.Ignition.FirestarterPitKilnMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterClayOvenMilliseconds", config.Ignition.FirestarterClayOvenMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterBloomeryMilliseconds", config.Ignition.FirestarterBloomeryMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterVerticalBoilerMilliseconds", config.Ignition.FirestarterVerticalBoilerMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterCoalPileMilliseconds", config.Ignition.FirestarterCoalPileMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterGroundStorageMilliseconds", config.Ignition.FirestarterGroundStorageMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterForgeMilliseconds", config.Ignition.FirestarterForgeMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterBombMilliseconds", config.Ignition.FirestarterBombMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterGasifierMilliseconds", config.Ignition.FirestarterGasifierMilliseconds);
+        SetSettingValue(cfg, "Ignition/FirestarterExtinctTorchMilliseconds", config.Ignition.FirestarterExtinctTorchMilliseconds);
+        SetSettingValue(cfg, "Ignition/LightTorchFromFirepitMilliseconds", config.Ignition.LightTorchFromFirepitMilliseconds);
+        SetSettingValue(cfg, "Ignition/LightTorchFromCharcoalPitMilliseconds", config.Ignition.LightTorchFromCharcoalPitMilliseconds);
+        SetSettingValue(cfg, "Ignition/LightTorchFromPitKilnMilliseconds", config.Ignition.LightTorchFromPitKilnMilliseconds);
+        SetSettingValue(cfg, "Ignition/LightTorchFromClayOvenMilliseconds", config.Ignition.LightTorchFromClayOvenMilliseconds);
+        SetSettingValue(cfg, "Ignition/LightTorchFromCoalPileMilliseconds", config.Ignition.LightTorchFromCoalPileMilliseconds);
+        SetSettingValue(cfg, "Ignition/LightTorchFromForgeMilliseconds", config.Ignition.LightTorchFromForgeMilliseconds);
+        SetSettingValue(cfg, "Ignition/LightTorchFromBoilerMilliseconds", config.Ignition.LightTorchFromBoilerMilliseconds);
+        SetSettingValue(cfg, "Ignition/LightTorchFromGasifierMilliseconds", config.Ignition.LightTorchFromGasifierMilliseconds);
+        SetSettingValue(cfg, "Ignition/LightTorchFromTorchMilliseconds", config.Ignition.LightTorchFromTorchMilliseconds);
     }
 
     /// <summary>Update the config manager's settings from our canonical config and save its file.</summary>
