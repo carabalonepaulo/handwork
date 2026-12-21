@@ -9,7 +9,7 @@ Configurable interaction timing for Vintage Story (knapping, clay forming, smith
 
 ## Installation
 
-Place the `Handwork-0.2.2-pre.4.zip` file in your `Mods` folder on the client and server.
+Place the `Handwork-0.2.3-pre.4.zip` file in your `Mods` folder on the client and server.
 
 ## Configuration
 
