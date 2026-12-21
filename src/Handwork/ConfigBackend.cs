@@ -218,6 +218,7 @@ internal sealed class ConfigBackend
             SetSettingValue(cfg, "ChiselingIntervalMilliseconds", config.Chiseling.IntervalMilliseconds);
             SetSettingValue(cfg, "HoeIntervalMilliseconds", config.Hoe.IntervalMilliseconds);
             SetSettingValue(cfg, "ScytheIntervalMilliseconds", config.Scythe.IntervalMilliseconds);
+            SetSettingValue(cfg, "ScytheStopOnRelease", config.Scythe.StopOnRelease);
             return;
         }
 
@@ -234,6 +235,7 @@ internal sealed class ConfigBackend
         SetSettingValue(cfg, "Chiseling/IntervalMilliseconds", config.Chiseling.IntervalMilliseconds);
         SetSettingValue(cfg, "Hoe/IntervalMilliseconds", config.Hoe.IntervalMilliseconds);
         SetSettingValue(cfg, "Scythe/IntervalMilliseconds", config.Scythe.IntervalMilliseconds);
+        SetSettingValue(cfg, "Scythe/StopOnRelease", config.Scythe.StopOnRelease);
     }
 
     /// <summary>Update the config manager's settings from our canonical config and save its file.</summary>

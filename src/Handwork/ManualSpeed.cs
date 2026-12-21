@@ -443,12 +443,39 @@ internal static class ScythePacing
         _patched = true;
     }
 
+    // Opt-in non-vanilla behaviour: when StopOnRelease is enabled, releasing the left mouse
+    // button ends the active swing immediately (like the GUI cancel path) instead of letting
+    // the swing finish. Only reads input/controls state; never clears or rewrites mouse state.
+    private static bool ShouldStopImmediatelyOnRelease(EntityAgent byEntity)
+    {
+        var controls = byEntity.Controls;
+        if (controls == null) return false;
+        if (!HandworkModSystem.ClientConfig.Scythe.StopOnRelease) return false;
+        if (controls.LeftMouseDown) return false;
+        var buttons = HandworkModSystem.ClientApi?.Input?.InWorldMouseButton;
+        if (buttons == null) return false;
+        if (buttons.Left) return false;
+        return true;
+    }
+
     private static bool AttackStepPrefix(ref float secondsPassed, EntityAgent byEntity, ref bool __result)
     {
-        if (byEntity?.World?.Side == EnumAppSide.Client && ForceCancels.Contains(byEntity.EntityId))
+        if (byEntity?.World?.Side == EnumAppSide.Client)
         {
-            __result = false;
-            return false;
+            if (ForceCancels.Contains(byEntity.EntityId))
+            {
+                __result = false;
+                return false;
+            }
+            if (ShouldStopImmediatelyOnRelease(byEntity))
+            {
+                __result = false;
+                return false;
+            }
+        }
+        else if (byEntity?.World?.Side == EnumAppSide.Server && TryClampEarlyServerRelease(ref secondsPassed, byEntity))
+        {
+            return true;
         }
         secondsPassed *= ScaleFor(ConfigFor(byEntity).Scythe.IntervalMilliseconds);
         return true;
@@ -464,7 +491,44 @@ internal static class ScythePacing
 
     private static void AttackStopPrefix(ref float secondsPassed, EntityAgent byEntity)
     {
+        if (byEntity?.World?.Side == EnumAppSide.Server && TryClampEarlyServerRelease(ref secondsPassed, byEntity))
+        {
+            return;
+        }
         secondsPassed *= ScaleFor(ConfigFor(byEntity).Scythe.IntervalMilliseconds);
+    }
+
+    private const float VanillaMowSeconds = 1.05f;
+
+    // On the server, StopHeldItemUse replays all client ticks up to the release point and adds
+    // 0.02s to secondsPassed per replayed step. With StopOnRelease that inflated value could
+    // cross the mow threshold after a release that actually happened earlier. While the real
+    // swing elapsed time is below the configured mow moment, keep secondsPassed at zero so
+    // neither the mow nor a duplicate sound cue runs server-side. Returns true when capped.
+    private static bool TryClampEarlyServerRelease(ref float secondsPassed, EntityAgent? byEntity)
+    {
+        if (byEntity == null) return false;
+        var cfg = HandworkModSystem.ServerConfig.Scythe;
+        if (!cfg.StopOnRelease) return false;
+        double realMs = ServerRealSwingMs(byEntity);
+        if (realMs < 0) return false;
+        float configuredMs = Math.Clamp(cfg.IntervalMilliseconds, HandworkLimits.ScytheMinMs, HandworkLimits.IntervalMaxMs);
+        double mowRealMs = VanillaMowSeconds * configuredMs / VanillaCycleMs * 1000.0;
+        if (realMs >= mowRealMs) return false;
+        secondsPassed = 0f;
+        return true;
+    }
+
+    private static double ServerRealSwingMs(EntityAgent byEntity)
+    {
+        var api = HandworkModSystem.ServerApi;
+        var controls = byEntity.Controls;
+        if (api == null || controls == null) return -1;
+        long begin = controls.UsingBeginMS;
+        if (begin <= 0) return -1;
+        long now = api.World.ElapsedMilliseconds;
+        if (now < begin) return -1;
+        return now - begin;
     }
 
     private static HandworkConfig ConfigFor(EntityAgent? byEntity) =>

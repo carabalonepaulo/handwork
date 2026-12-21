@@ -23,9 +23,9 @@ Edit `ModConfig/handwork.json`, use the in-game config screen (with ConfigKit or
 | Panning | `IntervalMilliseconds` | 4000 |
 | Chiseling | `IntervalMilliseconds` | 250 |
 | Hoe | `IntervalMilliseconds` | 1000 |
-| Scythe | `IntervalMilliseconds` | 2000 |
+| Scythe | `IntervalMilliseconds`, `StopOnRelease` | 2000, false |
 
-All intervals are in milliseconds (0.1-5000; Scythe minimum 150). Panning, chiseling, hoe and scythe are manual only.
+All intervals are in milliseconds (0.1-5000; Scythe minimum 150). Panning, chiseling, hoe and scythe are manual only. `Scythe.StopOnRelease` (default `false`) stops the scythe swing immediately when left click is released instead of finishing the swing animation (non-vanilla; vanilla finishes the swing).
 
 ## Auto mode
 
