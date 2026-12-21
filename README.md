@@ -17,19 +17,19 @@ Edit `ModConfig/handwork.json`, use the in-game config screen (with ConfigKit or
 
 | System | Settings | Default |
 | --- | --- | --- |
-| Knapping | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 100, 200, true |
-| ClayForming | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 100, 175, true |
-| Smithing | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 200, 250, true |
-| Panning | `IntervalMilliseconds` | 1750 |
-| Chiseling | `IntervalMilliseconds` | 200 |
-| Hoe | `IntervalMilliseconds` | 500 |
-| Scythe | `IntervalMilliseconds` | 800 |
+| Knapping | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 250, 250, false |
+| ClayForming | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 250, 250, false |
+| Smithing | `ManualIntervalMilliseconds`, `AutoIntervalMilliseconds`, `AutoEnabled` | 750, 750, false |
+| Panning | `IntervalMilliseconds` | 4000 |
+| Chiseling | `IntervalMilliseconds` | 250 |
+| Hoe | `IntervalMilliseconds` | 1000 |
+| Scythe | `IntervalMilliseconds` | 2000 |
 
 All intervals are in milliseconds (0.1-5000; Scythe minimum 150). Panning, chiseling, hoe and scythe are manual only.
 
 ## Auto mode
 
-Hold `R` (rebindable) while looking at a knapping surface, clay formation, or anvil to automatically complete the current recipe. For anvil recipes that require additional metal, keep heated ingots of the matching metal in your hotbar.
+Auto mode is disabled by default (`AutoEnabled: false`); enable it per system in the config. Hold `R` (rebindable) while looking at a knapping surface, clay formation, or anvil to automatically complete the current recipe. For anvil recipes that require additional metal, keep heated ingots of the matching metal in your hotbar.
 
 ## Commands
 
