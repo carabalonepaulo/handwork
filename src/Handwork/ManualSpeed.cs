@@ -542,6 +542,8 @@ internal static class ScythePacing
     {
         public int Iteration;
         public long ReleasedAtMs;
+        public double StopAtMs;
+        public float MaxFrame;
     }
 
     private static readonly Dictionary<long, ReleaseState> ReleaseStates = new();
@@ -637,20 +639,48 @@ internal static class ScythePacing
                 return;
             }
 
-            long now = Environment.TickCount64;
-            if (!ReleaseStates.TryGetValue(byEntity.EntityId, out ReleaseState? state))
-            {
-                ReleaseStates[byEntity.EntityId] = new ReleaseState { Iteration = anim.Iterations, ReleasedAtMs = now };
-                __result = true;
-                return;
-            }
-
             float configuredMs = Math.Clamp(HandworkModSystem.ClientConfig.Scythe.IntervalMilliseconds,
                 HandworkLimits.ScytheMinMs, HandworkLimits.IntervalMaxMs);
             long timeoutMs = Math.Max(1500L, (long)(configuredMs * 2.5f));
-            if (anim.Iterations != state.Iteration || now - state.ReleasedAtMs >= timeoutMs)
+            float quantityFrames = anim.Animation?.QuantityFrames ?? 26f;
+
+            long now = Environment.TickCount64;
+            if (!ReleaseStates.TryGetValue(byEntity.EntityId, out ReleaseState? state))
+            {
+                // 1.23's HandleSeraphHandAnimations restarts a non-authoritative held-hit
+                // animation as soon as IsHeldHitActive(1f) turns false at AnimProgress >= 1
+                // (frame QuantityFrames - 1), while HandUse is still HeldItemAttack. Schedule
+                // the stop just before that frame using wall-clock time (not a frame sample
+                // window), so the whole swing plays smoothly and a game tick still lands
+                // before the render-side restart check.
+                float animSpeed = anim.meta?.AnimationSpeed ?? 0.5f;
+                float framesPerSecond = 30f * animSpeed * GlobalConstants.OverallSpeedMultiplier;
+                if (framesPerSecond <= 0.001f) framesPerSecond = 15f;
+                double remainingMs = Math.Max(0.0, (quantityFrames - 1f - anim.CurrentFrame) / framesPerSecond * 1000.0);
+                state = new ReleaseState
+                {
+                    Iteration = anim.Iterations,
+                    ReleasedAtMs = now,
+                    StopAtMs = now + remainingMs
+                };
+                ReleaseStates[byEntity.EntityId] = state;
+            }
+            if (anim.CurrentFrame > state.MaxFrame)
+                state.MaxFrame = anim.CurrentFrame;
+
+            bool iterationChanged = anim.Iterations != state.Iteration;
+            const double StopGuardMs = 30.0;
+            bool reachedEnd = now >= state.StopAtMs - StopGuardMs;
+            bool loopRestarted = state.MaxFrame >= quantityFrames - 3f && anim.CurrentFrame < state.MaxFrame - 3f;
+            bool timedOut = now - state.ReleasedAtMs >= timeoutMs;
+            if (reachedEnd || iterationChanged || loopRestarted || timedOut)
             {
                 ReleaseStates.Remove(byEntity.EntityId);
+                // Before the progress-1 frame vanilla's own HandleSeraphHandAnimations will stop
+                // the anim cleanly on the next render; only force-stop if we fell through to
+                // the wrap/restart or timeout fallback.
+                if (iterationChanged || loopRestarted || timedOut)
+                    StopClientHeldHitAnimation(byEntity);
                 __result = false;
                 return;
             }
@@ -660,6 +690,19 @@ internal static class ScythePacing
         catch
         {
             // Keep vanilla result on unexpected state.
+        }
+    }
+
+    private static void StopClientHeldHitAnimation(EntityAgent byEntity)
+    {
+        try
+        {
+            if (byEntity.AnimManager is PlayerAnimationManager pam)
+                pam.StopHeldAttackAnim();
+        }
+        catch
+        {
+            // Never let animation cleanup break held-item handling.
         }
     }
 
@@ -674,11 +717,22 @@ internal static class ScythePacing
             if (byEntity is not EntityPlayer player || player.ServerControls?.LeftMouseDown == true) return;
             if (slot?.Itemstack == null) return;
             if (byEntity.Attributes.GetBool("didPassScytheFrame", false)) return;
-            // With StopOnRelease an early release cancels the swing before the mow frame, so
-            // there is no pending mow to catch up. Only catch up when the server animation
-            // itself has reached the mow frame (frame 14).
-            if (HandworkModSystem.ServerConfig.Scythe.StopOnRelease && !ServerScytheReachedMowFrame(byEntity, slot))
+            RunningAnimation? serverAnim = GetServerScytheAnimation(byEntity, slot);
+            if (HandworkModSystem.ServerConfig.Scythe.StopOnRelease)
+            {
+                // With StopOnRelease an early release cancels the swing before the mow frame, so
+                // there is no pending mow to catch up. Only catch up when the server animation
+                // itself has reached the mow frame (frame 14).
+                if (serverAnim == null || serverAnim.CurrentFrame < 14f)
+                    return;
+            }
+            else if (serverAnim != null && serverAnim.Iterations >= 1)
+            {
+                // The server animation already completed a full loop (and mowed during the
+                // swing via OnUsingTick). The client stops at the iteration boundary, so this
+                // catch-up must not mow a second time after the loop wrapped to frame 0.
                 return;
+            }
 
             Block block = byEntity.World.BlockAccessor.GetBlock(blockSelection.Position);
             if (!__instance.CanMultiBreak(block)) return;
@@ -697,10 +751,9 @@ internal static class ScythePacing
         }
     }
 
-    private static bool ServerScytheReachedMowFrame(EntityAgent byEntity, ItemSlot slot)
+    private static RunningAnimation? GetServerScytheAnimation(EntityAgent byEntity, ItemSlot slot)
     {
         string animCode = slot?.Itemstack?.Collectible?.HeldTpHitAnimation ?? "scythe";
-        RunningAnimation? anim = byEntity.AnimManager?.GetAnimationState(animCode);
-        return anim != null && anim.CurrentFrame >= 14f;
+        return byEntity.AnimManager?.GetAnimationState(animCode);
     }
 }
