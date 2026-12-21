@@ -13,74 +13,74 @@ public static class HandworkLimits
 public sealed class KnappingConfig
 {
     [Description("Delay in milliseconds between manual knapping actions (holding left click). Vanilla: 250 ms.")]
-    [DefaultValue(100f)]
-    public float ManualIntervalMilliseconds { get; set; } = 100f;
+    [DefaultValue(250f)]
+    public float ManualIntervalMilliseconds { get; set; } = 250f;
 
     [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held.")]
-    [DefaultValue(200f)]
-    public float AutoIntervalMilliseconds { get; set; } = 200f;
+    [DefaultValue(250f)]
+    public float AutoIntervalMilliseconds { get; set; } = 250f;
 
     [Description("Allow the auto hotkey to perform knapping.")]
-    [DefaultValue(true)]
-    public bool AutoEnabled { get; set; } = true;
+    [DefaultValue(false)]
+    public bool AutoEnabled { get; set; } = false;
 }
 
 public sealed class ClayFormingConfig
 {
     [Description("Delay in milliseconds between manual clay forming actions (holding mouse button). Vanilla: 250 ms.")]
-    [DefaultValue(100f)]
-    public float ManualIntervalMilliseconds { get; set; } = 100f;
+    [DefaultValue(250f)]
+    public float ManualIntervalMilliseconds { get; set; } = 250f;
 
     [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held.")]
-    [DefaultValue(175f)]
-    public float AutoIntervalMilliseconds { get; set; } = 175f;
+    [DefaultValue(250f)]
+    public float AutoIntervalMilliseconds { get; set; } = 250f;
 
     [Description("Allow the auto hotkey to perform clay forming.")]
-    [DefaultValue(true)]
-    public bool AutoEnabled { get; set; } = true;
+    [DefaultValue(false)]
+    public bool AutoEnabled { get; set; } = false;
 }
 
 public sealed class SmithingConfig
 {
     [Description("Delay in milliseconds between manual anvil hammer strikes (holding left click). Vanilla: ~750 ms (hammer swing animation).")]
-    [DefaultValue(200f)]
-    public float ManualIntervalMilliseconds { get; set; } = 200f;
+    [DefaultValue(750f)]
+    public float ManualIntervalMilliseconds { get; set; } = 750f;
 
     [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held.")]
-    [DefaultValue(250f)]
-    public float AutoIntervalMilliseconds { get; set; } = 250f;
+    [DefaultValue(750f)]
+    public float AutoIntervalMilliseconds { get; set; } = 750f;
 
     [Description("Allow the auto hotkey to perform anvil smithing.")]
-    [DefaultValue(true)]
-    public bool AutoEnabled { get; set; } = true;
+    [DefaultValue(false)]
+    public bool AutoEnabled { get; set; } = false;
 }
 
 public sealed class PanningConfig
 {
     [Description("Time in milliseconds to hold the pan to finish panning. Vanilla: 4000 ms.")]
-    [DefaultValue(1750f)]
-    public float IntervalMilliseconds { get; set; } = 1750f;
+    [DefaultValue(4000f)]
+    public float IntervalMilliseconds { get; set; } = 4000f;
 }
 
 public sealed class ChiselingConfig
 {
     [Description("Interval in milliseconds between chisel voxel operations while holding a mouse button. Vanilla: 250 ms.")]
-    [DefaultValue(200f)]
-    public float IntervalMilliseconds { get; set; } = 200f;
+    [DefaultValue(250f)]
+    public float IntervalMilliseconds { get; set; } = 250f;
 }
 
 public sealed class HoeConfig
 {
     [Description("Time in milliseconds to hold the hoe to till one soil block. Vanilla: 1000 ms.")]
-    [DefaultValue(500f)]
-    public float IntervalMilliseconds { get; set; } = 500f;
+    [DefaultValue(1000f)]
+    public float IntervalMilliseconds { get; set; } = 1000f;
 }
 
 public sealed class ScytheConfig
 {
     [Description("Time in milliseconds for one scythe swing while holding left click (one mowing action per swing). Vanilla: ~1733 ms. Minimum 150 ms.")]
-    [DefaultValue(800f)]
-    public float IntervalMilliseconds { get; set; } = 800f;
+    [DefaultValue(1733f)]
+    public float IntervalMilliseconds { get; set; } = 1733f;
 }
 
 /// <summary>
@@ -91,56 +91,56 @@ public sealed class ScytheConfig
 public sealed class HandworkConfigFlat
 {
     [Description("Delay in milliseconds between manual knapping actions (holding left click). Vanilla: 250 ms.")]
-    [DefaultValue(100f)]
-    public float KnappingManualIntervalMilliseconds { get; set; } = 100f;
+    [DefaultValue(250f)]
+    public float KnappingManualIntervalMilliseconds { get; set; } = 250f;
 
     [Description("Delay in milliseconds between automatic knapping steps while the auto hotkey is held.")]
-    [DefaultValue(200f)]
-    public float KnappingAutoIntervalMilliseconds { get; set; } = 200f;
+    [DefaultValue(250f)]
+    public float KnappingAutoIntervalMilliseconds { get; set; } = 250f;
 
     [Description("Allow the auto hotkey to perform knapping.")]
-    [DefaultValue(true)]
-    public bool KnappingAutoEnabled { get; set; } = true;
+    [DefaultValue(false)]
+    public bool KnappingAutoEnabled { get; set; } = false;
 
     [Description("Delay in milliseconds between manual clay forming actions (holding mouse button). Vanilla: 250 ms.")]
-    [DefaultValue(100f)]
-    public float ClayFormingManualIntervalMilliseconds { get; set; } = 100f;
+    [DefaultValue(250f)]
+    public float ClayFormingManualIntervalMilliseconds { get; set; } = 250f;
 
     [Description("Delay in milliseconds between automatic clay forming steps while the auto hotkey is held.")]
-    [DefaultValue(175f)]
-    public float ClayFormingAutoIntervalMilliseconds { get; set; } = 175f;
+    [DefaultValue(250f)]
+    public float ClayFormingAutoIntervalMilliseconds { get; set; } = 250f;
 
     [Description("Allow the auto hotkey to perform clay forming.")]
-    [DefaultValue(true)]
-    public bool ClayFormingAutoEnabled { get; set; } = true;
+    [DefaultValue(false)]
+    public bool ClayFormingAutoEnabled { get; set; } = false;
 
     [Description("Delay in milliseconds between manual anvil hammer strikes (holding left click). Vanilla: ~750 ms (hammer swing animation).")]
-    [DefaultValue(200f)]
-    public float SmithingManualIntervalMilliseconds { get; set; } = 200f;
+    [DefaultValue(750f)]
+    public float SmithingManualIntervalMilliseconds { get; set; } = 750f;
 
     [Description("Delay in milliseconds between automatic anvil hammer strikes while the auto hotkey is held.")]
-    [DefaultValue(250f)]
-    public float SmithingAutoIntervalMilliseconds { get; set; } = 250f;
+    [DefaultValue(750f)]
+    public float SmithingAutoIntervalMilliseconds { get; set; } = 750f;
 
     [Description("Allow the auto hotkey to perform anvil smithing.")]
-    [DefaultValue(true)]
-    public bool SmithingAutoEnabled { get; set; } = true;
+    [DefaultValue(false)]
+    public bool SmithingAutoEnabled { get; set; } = false;
 
     [Description("Time in milliseconds to hold the pan to finish panning. Vanilla: 4000 ms.")]
-    [DefaultValue(1750f)]
-    public float PanningIntervalMilliseconds { get; set; } = 1750f;
+    [DefaultValue(4000f)]
+    public float PanningIntervalMilliseconds { get; set; } = 4000f;
 
     [Description("Interval in milliseconds between chisel voxel operations while holding a mouse button. Vanilla: 250 ms.")]
-    [DefaultValue(200f)]
-    public float ChiselingIntervalMilliseconds { get; set; } = 200f;
+    [DefaultValue(250f)]
+    public float ChiselingIntervalMilliseconds { get; set; } = 250f;
 
     [Description("Time in milliseconds to hold the hoe to till one soil block. Vanilla: 1000 ms.")]
-    [DefaultValue(500f)]
-    public float HoeIntervalMilliseconds { get; set; } = 500f;
+    [DefaultValue(1000f)]
+    public float HoeIntervalMilliseconds { get; set; } = 1000f;
 
     [Description("Time in milliseconds for one scythe swing while holding left click (one mowing action per swing). Vanilla: ~1733 ms. Minimum 150 ms.")]
-    [DefaultValue(800f)]
-    public float ScytheIntervalMilliseconds { get; set; } = 800f;
+    [DefaultValue(1733f)]
+    public float ScytheIntervalMilliseconds { get; set; } = 1733f;
 
     public static HandworkConfigFlat FromNested(HandworkConfig c) => new()
     {
@@ -292,19 +292,19 @@ public sealed class HandworkConfig
         if (Hoe == null) { Hoe = new(); changed = true; }
         if (Scythe == null) { Scythe = new(); changed = true; }
 
-        changed |= NormalizePair(Knapping.ManualIntervalMilliseconds, Knapping.AutoIntervalMilliseconds, 100f, 200f,
+        changed |= NormalizePair(Knapping.ManualIntervalMilliseconds, Knapping.AutoIntervalMilliseconds, 250f, 250f,
             (m, a) => { Knapping.ManualIntervalMilliseconds = m; Knapping.AutoIntervalMilliseconds = a; });
-        changed |= NormalizePair(ClayForming.ManualIntervalMilliseconds, ClayForming.AutoIntervalMilliseconds, 100f, 175f,
+        changed |= NormalizePair(ClayForming.ManualIntervalMilliseconds, ClayForming.AutoIntervalMilliseconds, 250f, 250f,
             (m, a) => { ClayForming.ManualIntervalMilliseconds = m; ClayForming.AutoIntervalMilliseconds = a; });
-        changed |= NormalizePair(Smithing.ManualIntervalMilliseconds, Smithing.AutoIntervalMilliseconds, 200f, 250f,
+        changed |= NormalizePair(Smithing.ManualIntervalMilliseconds, Smithing.AutoIntervalMilliseconds, 750f, 750f,
             (m, a) => { Smithing.ManualIntervalMilliseconds = m; Smithing.AutoIntervalMilliseconds = a; });
-        changed |= NormalizeSingle(Panning.IntervalMilliseconds, 1750f,
+        changed |= NormalizeSingle(Panning.IntervalMilliseconds, 4000f,
             v => Panning.IntervalMilliseconds = v);
-        changed |= NormalizeSingle(Chiseling.IntervalMilliseconds, 200f,
+        changed |= NormalizeSingle(Chiseling.IntervalMilliseconds, 250f,
             v => Chiseling.IntervalMilliseconds = v);
-        changed |= NormalizeSingle(Hoe.IntervalMilliseconds, 500f,
+        changed |= NormalizeSingle(Hoe.IntervalMilliseconds, 1000f,
             v => Hoe.IntervalMilliseconds = v);
-        changed |= NormalizeSingle(Scythe.IntervalMilliseconds, 800f, HandworkLimits.ScytheMinMs,
+        changed |= NormalizeSingle(Scythe.IntervalMilliseconds, 1733f, HandworkLimits.ScytheMinMs,
             v => Scythe.IntervalMilliseconds = v);
         return changed;
     }
